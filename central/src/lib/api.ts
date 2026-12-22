@@ -255,8 +255,8 @@ export const tirarPages = createServerFn({ method: "POST" })
 /** Gera o site estático e coloca no ar pelo GitHub Pages. O repositório é público. */
 export const publicarGithubPages = createServerFn({ method: "POST" })
   .middleware([soLocal])
-  .validator(z.object({ slug, repo: repositorio, tarefa }))
-  .handler(async ({ data }) => comTarefa(data.tarefa, async () => (await import("./pages.server")).publicarPages(data.slug, data.repo)))
+  .validator(z.object({ slug, repo: repositorio, confirmado: z.boolean(), tarefa }))
+  .handler(async ({ data }) => comTarefa(data.tarefa, async () => (await import("./pages.server")).publicarPages(data.slug, data.repo, data.confirmado)))
 
 /** Zip só com o código novo, para subir por cima do site que já está no ar. Volta em base64 para o navegador baixar. */
 export const gerarAtualizacao = createServerFn({ method: "POST" })

@@ -89,7 +89,7 @@ export function TirarDoAr({ slug, aberto, onAberto }: { slug: string; aberto: bo
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Tirar do GitHub Pages?</DialogTitle>
-          <DialogDescription>{pages && <span className="break-words">{pages.url.replace("https://", "")} para de funcionar e o repositório {pages.repo} fica privado. </span>}O projeto continua neste computador, e dá para publicar de novo quando quiser.</DialogDescription>
+          <DialogDescription>{pages && <span className="break-words">{pages.url.replace("https://", "")} para de funcionar e {pages.aParte ? `a branch site sai do repositório ${pages.repo}. O resto dele não muda.` : `o repositório ${pages.repo} fica privado.`} </span>}O projeto continua neste computador, e dá para publicar de novo quando quiser.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" disabled={ocupado} onClick={() => onAberto(false)}>Cancelar</Button>
