@@ -7,22 +7,25 @@ files:
   - "package.json"
   - "!node_modules/**"
 extraResources:
-  - from: app-dist/motor
-    to: motor
+  - from: app-dist/pecas
+    to: pecas
   - from: app-dist/vendor
     to: vendor
 asar: false
 npmRebuild: false
+afterPack: scripts/enxugar.cjs
 electronLanguages: [pt-BR, en-US]
 win:
   target: [{ target: nsis, arch: [x64] }]
   icon: app/icone.ico
+  compression: maximum
 nsis:
   oneClick: true
   perMachine: false
   artifactName: Central-TipoBox-${version}.exe
   shortcutName: Central TipoBox
   deleteAppDataOnUninstall: false
+  include: scripts/instalador.nsh
 linux:
   target: [{ target: AppImage, arch: [x64] }]
   icon: app/icone.png
@@ -30,7 +33,7 @@ linux:
   artifactName: Central-TipoBox-${version}.AppImage
   extraResources:
     - from: app-dist/php
-      to: motor/php
+      to: php
 # De onde o app instalado baixa as versões novas (app/atualizar.mjs). Quem publica é o GitHub Actions
 publish:
   provider: github

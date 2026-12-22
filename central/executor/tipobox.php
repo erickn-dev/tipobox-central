@@ -8,6 +8,7 @@ declare(strict_types=1);
  *   bin/tipobox servir <slug> [--porta=8080]
  *   bin/tipobox pacote <slug> --url=https://dominio.com.br
  *   bin/tipobox pacote <slug> --url=https://dominio.com.br --atualizacao   (site que já está no ar: só código)
+ *   bin/tipobox estatico <slug> --url=https://meusite.netlify.app   (só HTML, sem PHP nem /tb-admin, para hospedagem grátis)
  *   bin/tipobox sites
  *   bin/tipobox vps [<slug>] [--host=root@1.2.3.4] [--porta=22] [--dominio=site.com.br] [--zip=arquivo.zip]   (gera o zip, envia e instala numa VPS)
  *   bin/tipobox leiame   (manda só o README e as imagens de central/publico/)
@@ -108,6 +109,34 @@ function zipPasta(ZipArchive $zip, string $de, string $prefixo, array $ignorar =
         }
         $arq->isDir() ? $zip->addEmptyDir("{$prefixo}/{$rel}") : $zip->addFile($arq->getPathname(), "{$prefixo}/{$rel}");
     }
+}
+
+/** Onde o zip novo vai. No app: uma pasta por site, só com o zip atual; os anteriores vão para "antigos". */
+function pastaDosZips(string $dados, string $slug, string $qual): string
+{
+    $dir = $dados . '/pacotes';
+    if ($zips = getenv('TIPOBOX_ZIPS')) {
+        $dir = str_replace('\\', '/', $zips) . '/' . $slug;
+        is_dir($dir . '/antigos') || mkdir($dir . '/antigos', 0700, true);
+        foreach (glob("{$dir}/{$slug}-{$qual}-*.zip") ?: [] as $velho) {
+            rename($velho, $dir . '/antigos/' . basename($velho));
+        }
+    }
+    is_dir($dir) || mkdir($dir, 0700, true);
+    return $dir;
+}
+
+/** Uma página do site já desenhada (executor/estatico.php). @return array{status:int,corpo:string,avisos:list<string>} */
+function desenhar(string $dir, string $caminho): array
+{
+    $erros = tmpfile();
+    $p = proc_open([PHP_BINARY, __DIR__ . '/estatico.php', $dir, $caminho], [1 => ['pipe', 'w'], 2 => $erros], $pipes, $dir);
+    $corpo = (string) stream_get_contents($pipes[1]);
+    proc_close($p);
+    rewind($erros);
+    $texto = (string) stream_get_contents($erros);
+    preg_match_all('/^@aviso (.+)$/m', $texto, $a);
+    return ['status' => preg_match('/^@status (\d+)/m', $texto, $m) ? (int) $m[1] : 500, 'corpo' => $corpo, 'avisos' => array_map('trim', $a[1])];
 }
 
 function senhaAleatoria(): string
@@ -478,18 +507,7 @@ switch ($cmd) {
             ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
         }
 
-        $saidaDir = $DADOS . '/pacotes';
-        if ($zips = getenv('TIPOBOX_ZIPS')) {
-            // No app: uma pasta por site, só com o zip atual. Os anteriores vão para "antigos"
-            $saidaDir = str_replace('\\', '/', $zips) . '/' . $slug;
-            is_dir($saidaDir . '/antigos') || mkdir($saidaDir . '/antigos', 0700, true);
-            foreach (glob($saidaDir . "/{$slug}-" . ($atualizacao ? 'atualizacao' : 'tipobox') . '-*.zip') ?: [] as $velho) {
-                rename($velho, $saidaDir . '/antigos/' . basename($velho));
-            }
-        }
-        if (!is_dir($saidaDir)) {
-            mkdir($saidaDir, 0700, true);
-        }
+        $saidaDir = pastaDosZips($DADOS, $slug, $atualizacao ? 'atualizacao' : 'tipobox');
         etapa('compactar', 0);
         $zipArq = "{$saidaDir}/{$slug}-" . ($atualizacao ? 'atualizacao' : 'tipobox') . "-v{$versao}-" . date('Ymd-His') . '.zip';
         $zip = new ZipArchive();
@@ -526,6 +544,107 @@ switch ($cmd) {
             echo "Primeiro acesso do cliente (mande este link, vale 60 dias): " . rtrim($url, '/') . "/tb-admin/primeiro-acesso?c={$convite}" . PHP_EOL;
         } else {
             echo "Suba no Gerenciador de Arquivos do hPanel, extraia em public_html/ e abra {$url}/instalar.php" . PHP_EOL;
+        }
+        break;
+    }
+
+    // Site só com arquivos: cada página vira um .html. Sem PHP, sem banco e sem /tb-admin
+    case 'estatico': {
+        $slug = validarSlug($o['_'][0] ?? null);
+        $dir = dirSite($slug);
+        is_file($dir . '/config.php') || sair("Site não encontrado ou não instalado: {$slug}");
+        $url = rtrim(is_string($o['url'] ?? null) ? $o['url'] : sair('Informe --url=https://endereco-do-site'), '/');
+        preg_match('#^https?://[a-z0-9.-]+(:\d+)?$#i', $url) || sair('O endereço precisa ser só o domínio, sem pasta. Ex.: https://meusite.netlify.app');
+        $site = json_decode(file_get_contents($dir . '/tipobox.json'), true)['site'] ?? [];
+        $local = rtrim((string) ($site['url'] ?? ''), '/');
+        $trocar = fn (string $t) => $local === '' ? $t : preg_replace('#' . preg_quote($local, '#') . '(?!\d)#', $url, $t);
+        $avisos = [];
+
+        etapa('paginas', 0);
+        $arquivos = [];
+        // Começa pela inicial, pelas páginas do tipobox.json e pelo sitemap, e segue os links de cada uma
+        $sitemap = desenhar($dir, '/sitemap.xml');
+        $sitemap['status'] === 200 || sair('O site não abriu: ' . (implode(' ', $sitemap['avisos']) ?: trim(strip_tags(substr($sitemap['corpo'], 0, 400)))));
+        preg_match_all('#<loc>([^<]+)</loc>#', $sitemap['corpo'], $m);
+        $fila = array_merge(['/'], $site['paginas'] ?? [], array_map(fn ($u) => (string) parse_url(html_entity_decode($u), PHP_URL_PATH), $m[1]));
+        $vistos = [];
+        while ($fila) {
+            $c = '/' . trim(rawurldecode((string) array_shift($fila)), '/');
+            if (isset($vistos[$c]) || str_contains($c, '..') || str_contains($c, "\0") || preg_match('#^/(tb-admin|api|tema|uploads|tipobox|cache|dados)(/|$)#', $c)) {
+                continue;
+            }
+            $vistos[$c] = true;
+            if (count($vistos) > 2000) {
+                sair('O site passou de 2000 páginas.');
+            }
+            // Arquivo solto na raiz (favicon.ico, manifesto)
+            if ($c !== '/' && is_file($dir . $c)) {
+                if (preg_match('/\.(ico|png|jpe?g|svg|webp|gif|pdf|webmanifest)$/i', $c)) {
+                    $arquivos[ltrim($c, '/')] = file_get_contents($dir . $c);
+                }
+                continue;
+            }
+            $extra = preg_match('#^/(sitemap\.xml|rss\.xml|robots\.txt)$#', $c);
+            $r = desenhar($dir, $c);
+            if ($r['status'] === 404) {
+                $c === '/' ? sair('A página inicial respondeu "não encontrada".') : $avisos[] = "O link {$c} não leva a nenhuma página.";
+                continue;
+            }
+            $r['status'] === 200 || sair("A página {$c} deu erro: " . (implode(' ', $r['avisos']) ?: $r['status']));
+            $arquivos[$extra ? ltrim($c, '/') : ($c === '/' ? 'index.html' : ltrim($c, '/') . '.html')] = $trocar($r['corpo']);
+            if ($extra) {
+                continue;
+            }
+            if (preg_match('#<form\b[^>]*(method\s*=\s*["\']?post|action\s*=\s*["\']/)#i', $r['corpo'])) {
+                $avisos[] = "A página {$c} tem um formulário que depende do PHP: ele não vai enviar.";
+            }
+            preg_match_all('#\bhref\s*=\s*(["\'])(.*?)\1#i', $r['corpo'], $links);
+            foreach ($links[2] as $l) {
+                $l = html_entity_decode($l, ENT_QUOTES | ENT_HTML5);
+                if ($local !== '' && ($l === $local || str_starts_with($l, $local . '/'))) {
+                    $l = substr($l, strlen($local)) ?: '/';
+                }
+                if (!str_starts_with($l, '/') || str_starts_with($l, '//')) {
+                    continue;
+                }
+                if (preg_match('#^/(?!tema/|uploads/)[^\#]*\?#', $l)) {
+                    $avisos[] = 'O link ' . $l . ' usa "?", que não funciona em site estático.';
+                }
+                if (preg_match('#^/tb-admin(/|$)#', $l)) {
+                    $avisos[] = "A página {$c} tem um link para o /tb-admin, que não existe no site estático.";
+                }
+                if (!preg_match('#^/(tema|uploads|tb-admin|api)(/|$)#', $l)) {
+                    $fila[] = (string) parse_url($l, PHP_URL_PATH);
+                }
+            }
+            $faltam = count(array_diff(array_unique($fila), array_keys($vistos)));
+            etapa('paginas', (int) floor(100 * count($vistos) / (count($vistos) + $faltam)));
+        }
+        $paginas = count(preg_grep('/\.html$/', array_keys($arquivos)));
+        foreach (['/sitemap.xml', '/rss.xml'] as $c) {
+            $arquivos[ltrim($c, '/')] ??= $trocar(desenhar($dir, $c)['corpo']);
+        }
+        $arquivos['robots.txt'] = "User-agent: *\nAllow: /\nSitemap: {$url}/sitemap.xml\n";
+        $arquivos['404.html'] ??= $trocar(desenhar($dir, '/pagina-que-nao-existe-404')['corpo']);
+
+        etapa('compactar', 0);
+        $zipArq = pastaDosZips($DADOS, $slug, 'estatico') . "/{$slug}-estatico-" . date('Ymd-His') . '.zip';
+        $zip = new ZipArchive();
+        $zip->open($zipArq, ZipArchive::CREATE) === true || sair('Não foi possível criar o zip.');
+        foreach ($arquivos as $nome => $conteudo) {
+            $zip->addFromString((string) $nome, $conteudo);
+        }
+        // Nada de PHP: a hospedagem mostraria o código em vez de rodar
+        $fora = ['*.php', '*.md', '*.htaccess', '.*', '*/.*'];
+        zipPasta($zip, $dir . '/tema', 'tema', $fora);
+        is_dir($dir . '/uploads') && zipPasta($zip, $dir . '/uploads', 'uploads', $fora);
+        if (method_exists($zip, 'registerProgressCallback')) {
+            $zip->registerProgressCallback(0.02, fn (float $r) => etapa('compactar', (int) round($r * 100)));
+        }
+        $zip->close() || sair('Não consegui terminar o zip.');
+        echo "Site estático: {$zipArq}" . PHP_EOL . "Páginas: {$paginas}" . PHP_EOL;
+        foreach (array_unique($avisos) as $a) {
+            echo "Aviso: {$a}" . PHP_EOL;
         }
         break;
     }
@@ -707,6 +826,6 @@ switch ($cmd) {
     }
 
     default:
-        echo "Uso: bin/tipobox <novo-site|servir|pacote|vps|lancar|lancar-central|leiame|apagar-site|sites> ...\n";
+        echo "Uso: bin/tipobox <novo-site|servir|pacote|estatico|vps|lancar|lancar-central|leiame|apagar-site|sites> ...\n";
         exit($cmd ? 1 : 0);
 }

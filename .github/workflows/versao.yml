@@ -46,7 +46,7 @@ jobs:
         with:
           name: motor
           path: |
-            central/app-dist/motor
+            central/app-dist/pecas
             central/app-dist/vendor
           include-hidden-files: true
           if-no-files-found: error
@@ -80,6 +80,8 @@ jobs:
       - run: bunx electron-builder ${{ matrix.alvo }} --publish never
       - name: Abrir o app e esperar a central responder
         run: |
+          # O PHP desta máquina esconderia um problema no que vai junto do app
+          [ "$RUNNER_OS" = Linux ] && sudo rm -f /usr/bin/php*
           export TB_ENSAIO="$(node -p 'require("path").resolve("app-dist/ensaio")')"
           if [ "$RUNNER_OS" = Linux ]; then
             xvfb-run -a app-dist/saida/linux-unpacked/tipobox-central --no-sandbox > ensaio.log 2>&1 &
@@ -91,6 +93,14 @@ jobs:
             sleep 2
           done
           cat ensaio.log; exit 1
+      - name: Atualizar por cima da versão publicada
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Get-Process "Central TipoBox" -ErrorAction SilentlyContinue | Stop-Process -Force
+          ./scripts/testar-atualizacao.ps1
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: central-${{ runner.os }}

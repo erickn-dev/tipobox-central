@@ -29,7 +29,7 @@ if (!existsSync(EXE)) {
   }
   console.log("Copiando o Electron para o Windows (só na primeira vez)...")
   rmSync(PASTA, { recursive: true, force: true })
-  cpSync(pronto, PASTA, { recursive: true, filter: (de) => !de.includes("/resources/motor") })
+  cpSync(pronto, PASTA, { recursive: true, filter: (de) => !de.includes("/resources/pecas") })
 }
 const copiar = () => cpSync(path.join(CENTRAL, "app"), path.join(APP, "app"), { recursive: true })
 rmSync(path.join(APP, "app/.fechar"), { force: true })

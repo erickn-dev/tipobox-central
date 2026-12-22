@@ -1,45 +1,25 @@
 import { useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { ArrowLeftIcon, ChevronDownIcon, CloudUploadIcon, EllipsisIcon, ExternalLinkIcon, FileArchiveIcon, FolderIcon, LayoutDashboardIcon, PlayIcon, RocketIcon, ServerIcon, SquareIcon, Trash2Icon } from "lucide-react"
-import { useServerFn } from "@tanstack/react-start"
-import { toast } from "sonner"
-import { guardarGithub } from "@/lib/api"
+import { ArrowLeftIcon, ChevronDownIcon, CloudUploadIcon, EllipsisIcon, ExternalLinkIcon, FileArchiveIcon, FileCodeIcon, FolderIcon, LayoutDashboardIcon, PlayIcon, RocketIcon, ServerIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useNoAr } from "@/components/botao-no-ar"
 import { ApagarSite } from "@/components/apagar-site"
+import { GuardarGithub } from "@/components/guardar-github"
+import { GerarEstatico } from "@/components/gerar-estatico"
 import { GerarZip } from "@/components/gerar-zip"
 import { InstalarVps } from "@/components/instalar-vps"
 import { PublicarHostinger } from "@/components/publicar-hostinger"
 import { noApp } from "@/lib/app"
 import { Giro } from "@/components/giro"
-import { Progresso, useTarefa } from "@/components/progresso"
 import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 
 interface Props { slug: string; nome: string; url: string; noAr: boolean; local: boolean; dominio: string | null }
 
 /** Topo da página do site: abrir à esquerda da ação principal (Publicar); o que é raro fica nos três pontos. */
 export function CabecalhoSite({ slug, nome, url, noAr, local, dominio }: Props) {
-  const [janela, setJanela] = useState<"hostinger" | "zip" | "vps" | "apagar" | null>(null)
+  const [janela, setJanela] = useState<"hostinger" | "zip" | "estatico" | "github" | "vps" | "apagar" | null>(null)
   const { ocupado, alternar } = useNoAr(slug, noAr)
   const controle = (qual: NonNullable<typeof janela>) => ({ aberto: janela === qual, onAberto: (v: boolean) => setJanela(v ? qual : null) })
-  const guardarFn = useServerFn(guardarGithub)
-  const { andamento, rodar } = useTarefa("guardar")
-  const [verGuardar, setVerGuardar] = useState(false)
-  const [guardando, setGuardando] = useState(false)
-  async function guardar() {
-    setGuardando(true)
-    setVerGuardar(true)
-    try {
-      const r = await rodar((tarefa) => guardarFn({ data: { slug, tarefa } }))
-      toast.success(r.mudou ? "Site guardado no GitHub." : "O GitHub já estava com a última versão.", { action: { label: "Ver", onClick: () => window.open(r.url, "_blank") } })
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falhou.")
-    } finally {
-      setGuardando(false)
-      setVerGuardar(false)
-    }
-  }
   const base = url.replace(/\/$/, "")
 
   return (
@@ -76,10 +56,11 @@ export function CabecalhoSite({ slug, nome, url, noAr, local, dominio }: Props) 
             {/* Precisa do terminal do Linux: no app do Windows ainda não */}
             {!noApp && <DropdownMenuItem onClick={() => setJanela("vps")}><ServerIcon /> Instalar numa VPS</DropdownMenuItem>}
             <DropdownMenuItem onClick={() => setJanela("zip")}><FileArchiveIcon /> Gerar zip</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setJanela("estatico")}><FileCodeIcon /> Gerar site estático</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
         <DropdownMenu>
-          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Mais opções" title="Mais opções" />}>{guardando || (ocupado && noAr) ? <Giro /> : <EllipsisIcon />}</DropdownMenuTrigger>
+          <DropdownMenuTrigger render={<Button variant="ghost" size="icon" aria-label="Mais opções" title="Mais opções" />}>{ocupado && noAr ? <Giro /> : <EllipsisIcon />}</DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             {local && noAr && (
               <>
@@ -87,7 +68,7 @@ export function CabecalhoSite({ slug, nome, url, noAr, local, dominio }: Props) 
                 <DropdownMenuSeparator />
               </>
             )}
-            <DropdownMenuItem onClick={guardar} disabled={guardando}><CloudUploadIcon /> Guardar no GitHub</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setJanela("github")}><CloudUploadIcon /> Guardar no GitHub</DropdownMenuItem>
             <DropdownMenuSeparator />
             {noApp && (
               <>
@@ -101,18 +82,10 @@ export function CabecalhoSite({ slug, nome, url, noAr, local, dominio }: Props) 
         </DropdownMenu>
       </div>
 
-      {/* Fechar não cancela: o envio continua e o aviso aparece no fim */}
-      <Dialog open={verGuardar} onOpenChange={setVerGuardar}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Guardar no GitHub</DialogTitle>
-            <DialogDescription>Pode fechar esta janela, o envio continua.</DialogDescription>
-          </DialogHeader>
-          {andamento && <Progresso tipo="guardar" andamento={andamento} />}
-        </DialogContent>
-      </Dialog>
+      <GuardarGithub slug={slug} {...controle("github")} />
       <PublicarHostinger slug={slug} nome={nome} dominioAtual={dominio} {...controle("hostinger")} />
       <GerarZip slug={slug} nome={nome} {...controle("zip")} />
+      <GerarEstatico slug={slug} {...controle("estatico")} />
       <InstalarVps slug={slug} {...controle("vps")} />
       <ApagarSite slug={slug} temProducao={!!dominio} {...controle("apagar")} />
     </header>

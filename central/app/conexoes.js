@@ -2,6 +2,12 @@
 const $ = (s, em = document) => em.querySelector(s)
 let atual = null
 let editando = false
+// Primeiro uso: só o PHP é preciso. O resto fica recolhido e a central abre sozinha quando ele chega
+const primeira = location.hash === "#primeira"
+if (primeira) {
+  document.querySelector("#titulo").textContent = "Falta só o PHP"
+  document.querySelector("#resumo").textContent = "Ele roda os sites neste computador. GitHub e Supabase são opcionais: dá para conectar depois, em Configurações."
+} else document.querySelector("#opcional").open = true
 
 /** Cria um elemento. Texto sempre como texto: nada vira HTML. */
 function el(tag, props = {}, ...filhos) {
@@ -39,7 +45,9 @@ async function fazer(id, acao, dados) {
 
 async function baixar(id, acao) {
   $("#" + id + " .corpo").append(el("progress", { max: 100, ariaLabel: "Baixando" }))
-  if (await fazer(id, acao)) await atualizar()
+  if (!(await fazer(id, acao))) return
+  await atualizar()
+  if (primeira && id === "php" && atual?.php.exe) $("#continuar").click()
 }
 
 function pintarPhp(p) {

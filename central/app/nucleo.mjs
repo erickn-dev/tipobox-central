@@ -12,7 +12,7 @@ const exec = promisify(execFile)
 const ORIGEM = "https://raw.githubusercontent.com/erickn-dev/tipobox/lancamento/"
 // A mesma chave que os sites conferem (nucleo/src/Atualizador.php)
 const CHAVE = crypto.createPublicKey({ key: Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from("grLug9AtAKdijCqAmnlxtBsB564O5OPLP+BK216CABg=", "base64")]), format: "der", type: "spki" })
-const maior = (a, b) => a.localeCompare(b, "en", { numeric: true }) > 0
+export const maior = (a, b) => a.localeCompare(b, "en", { numeric: true }) > 0
 
 export const versaoNucleo = (raiz) => { try { return readFileSync(path.join(raiz, "nucleo/VERSION"), "utf8").trim() } catch { return "0.0.0" } }
 

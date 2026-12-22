@@ -239,6 +239,19 @@ export async function gerarZip(slug: string, url: string, emailAdmin: string): P
   }
 }
 
+export interface EstaticoEntregue { arquivo: string; nome: string; mb: string; paginas: number; avisos: string[] }
+
+/** Zip só com HTML, CSS, JS e fotos, para hospedagem que não tem PHP. */
+export async function gerarEstatico(slug: string, url: string): Promise<EstaticoEntregue> {
+  const saida = await tipobox(["estatico", slug, "--url=" + url])
+  const arquivo = /^Site estático: (.+\.zip)\s*$/m.exec(saida)?.[1]
+  if (!arquivo) throw new Error("Não achei o zip gerado: " + saida)
+  return {
+    arquivo, nome: path.basename(arquivo), mb: ((await fs.stat(arquivo)).size / 1024 / 1024).toFixed(1).replace(".", ","),
+    paginas: Number(/^Páginas: (\d+)/m.exec(saida)?.[1] ?? 0), avisos: [...saida.matchAll(/^Aviso: (.+?)\s*$/gm)].map((m) => m[1]),
+  }
+}
+
 /** Roda o CLI do TipoBox (bin/tipobox). Argumentos sempre como lista: nada passa por shell. */
 export async function tipobox(args: string[], env?: Record<string, string>): Promise<string> {
   try {

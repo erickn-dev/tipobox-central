@@ -13,7 +13,7 @@ interface AppWindows {
 }
 
 /** Versão nova da central (app/atualizar.mjs). */
-export interface Atualizacao { fase: "nada" | "baixando" | "pronta"; versao: string | null; pct: number }
+export interface Atualizacao { fase: "nada" | "baixando" | "pronta" | "erro"; versao: string | null; pct: number }
 
 /** Só existe dentro do app (app/preload.cjs). No navegador é undefined. */
 export const noApp = (globalThis as { tipobox?: AppWindows }).tipobox

@@ -1,6 +1,7 @@
 // Monta o que vai dentro do app (Windows e Linux) em central/app-dist/motor. Precisa de nucleo/vendor (composer install).
 import fs from "node:fs"
 import path from "node:path"
+import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
 
 const CENTRAL = path.resolve(import.meta.dirname, "..")
@@ -43,4 +44,17 @@ const conferir = (d) => {
 conferir(MOTOR)
 // Atualizador do app num arquivo só (o app não leva node_modules)
 rodar("node_modules/.bin/esbuild", ["node_modules/electron-updater/out/main.js", "--bundle", "--platform=node", "--format=cjs", "--external:electron", "--log-level=warning", "--outfile=app-dist/vendor/electron-updater.cjs"], CENTRAL)
+// Dois arquivos em vez de milhares (app/motor.mjs abre). O núcleo vai à parte porque muda menos que o resto
+const PECAS = path.join(CENTRAL, "app-dist/pecas")
+fs.rmSync(PECAS, { recursive: true, force: true })
+fs.mkdirSync(PECAS, { recursive: true })
+const juntar = (nome, pastas) => {
+  const tar = path.join(PECAS, nome + ".tar")
+  rodar("tar", ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "--format=pax", "--pax-option=delete=atime,delete=ctime", "-cf", tar, ...pastas], MOTOR)
+  return { id: createHash("sha256").update(fs.readFileSync(tar)).digest("hex").slice(0, 16), arquivos: execFileSync("tar", ["-tf", tar], { maxBuffer: 1 << 26 }).toString().split("\n").length - 1 }
+}
+fs.writeFileSync(path.join(PECAS, "pecas.json"), JSON.stringify({
+  nucleo: { ...juntar("nucleo", ["nucleo", "painel"]), versao: fs.readFileSync(path.join(MOTOR, "nucleo/VERSION"), "utf8").trim() },
+  motor: juntar("motor", ["central", "modelos"]),
+}))
 console.log("Motor montado em " + MOTOR)

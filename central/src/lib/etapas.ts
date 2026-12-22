@@ -3,7 +3,8 @@ export const ETAPAS = {
   criar: [["modelo", "Copiar o modelo"], ["arquivos", "Preparar os arquivos"], ["banco", "Criar o banco de dados"], ["conteudo", "Colocar o conteúdo de exemplo"], ["ligar", "Ligar o site"]],
   importar: [["arquivos", "Copiar o tema e as fotos"], ["banco", "Criar o banco de dados"], ["conteudo", "Trazer os textos"], ["ligar", "Ligar o site"]],
   zip: [["reunir", "Reunir textos e configurações"], ["compactar", "Compactar os arquivos"]],
-  guardar: [["conta", "Conferir a conta do GitHub"], ["reunir", "Reunir textos e fotos"], ["registrar", "Registrar o que mudou"], ["repositorio", "Preparar o repositório privado"], ["enviar", "Enviar para o GitHub"]],
+  estatico: [["paginas", "Desenhar as páginas"], ["compactar", "Compactar os arquivos"]],
+  guardar: [["conta", "Conferir a conta do GitHub"], ["repositorio", "Preparar o repositório privado"], ["registrar", "Criar o commit"], ["enviar", "Enviar para o GitHub"]],
   trazer: [["conta", "Conferir a conta do GitHub"], ["baixar", "Baixar do GitHub"], ["arquivos", "Copiar o tema e as fotos"], ["banco", "Criar o banco de dados"], ["conteudo", "Trazer os textos"], ["ligar", "Ligar o site"]],
 } as const satisfies Record<string, ReadonlyArray<readonly [string, string]>>
 

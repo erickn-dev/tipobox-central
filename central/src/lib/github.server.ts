@@ -6,10 +6,14 @@ import { promisify } from "node:util"
 import { avisador, etapa } from "./tarefas.server"
 import { PHP, RAIZ, dirSite, entregarSite, portaLivre, tipobox, type SiteEntregue } from "./sites.server"
 
-/** Cada site num repositório PRIVADO "site-<slug>": tema, tipos, textos e fotos. Contas, senhas e banco nunca vão. */
+/**
+ * Cada site num repositório PRIVADO: tema, tipos, textos e fotos. Contas, senhas e banco nunca vão.
+ * O nome padrão é "site-<slug>". Com outro nome, o assunto "tipobox-site" no GitHub é o que faz ele aparecer em "Trazer do GitHub".
+ */
 const exec = promisify(execFile)
 export const GH = process.env.TIPOBOX_GH ?? "gh"
 const PREFIXO = "site-"
+const ASSUNTO = "tipobox-site"
 
 /** Com "medir", avisa quanto já foi enviado ou baixado nessa etapa (o git conta em --progress). */
 async function rodar(prog: string, args: string[], cwd?: string, medir?: string): Promise<string> {
@@ -43,51 +47,85 @@ async function conta() {
   return { login, git: [...gitComConta(), "-c", "core.autocrlf=false", "-c", "user.name=" + login, "-c", `user.email=${id}+${login}@users.noreply.github.com`] }
 }
 
-export async function guardarNoGithub(slug: string): Promise<{ url: string; mudou: boolean }> {
+export interface Preparo {
+  conta: string; repo: string; branch: string; mensagem: string
+  arquivos: Array<{ tipo: "novo" | "mudou" | "saiu"; nome: string }>; total: number
+  /** Já foi guardado antes: mostra para onde. */
+  guardado: boolean
+}
+
+/** Separa o que mudou e devolve para a pessoa conferir. Nada sai do computador aqui. */
+export async function prepararGithub(slug: string): Promise<Preparo> {
   const dir = dirSite(slug)
   const { login, git } = await conta()
   const g = (...a: string[]) => rodar("git", [...git, ...a], dir)
-  etapa("reunir")
   await exec(PHP, [path.join(RAIZ, "nucleo/bin/exportar.php"), dir, path.join(dir, "conteudo.json")], { windowsHide: true, timeout: 60_000 })
   if (!(await fs.stat(path.join(dir, ".git")).catch(() => null))) await g("init", "-q", "-b", "main")
   await fs.writeFile(path.join(dir, ".gitignore"), "# Só o que é do site. Banco, contas e config.php nunca\n/*\n!/tema/\n!/uploads/\n!/tipobox.json\n!/conteudo.json\n!/.gitignore\n!/README.md\n")
-  etapa("registrar")
   await g("add", "-A")
-  const mudou = (await g("status", "--porcelain")) !== ""
-  if (mudou) await g("commit", "-q", "-m", "Site guardado pela Central TipoBox")
+  const primeira = await g("rev-parse", "-q", "--verify", "HEAD").then(() => false, () => true)
+  const linhas = (await g("-c", "core.quotepath=false", "diff", "--cached", "--no-renames", "--name-status")).split("\n").filter(Boolean)
+  const guardar = (chave: string) => g("config", "--local", "--get", "tipobox." + chave).catch(() => "")
+  const repo = await guardar("repo")
+  return {
+    conta: login, repo: repo || PREFIXO + slug, branch: (await guardar("branch")) || "main", guardado: repo !== "",
+    mensagem: primeira ? "Primeira versão do site" : "Atualiza o site",
+    arquivos: linhas.slice(0, 200).map((l) => { const [t, ...n] = l.split("\t"); return { tipo: t === "A" ? "novo" : t === "D" ? "saiu" : "mudou", nome: n.join("\t") } as const }), total: linhas.length,
+  }
+}
 
-  const repo = login + "/" + PREFIXO + slug
+/** Envia exatamente o que prepararGithub() mostrou, para onde a pessoa escolheu. */
+export async function guardarNoGithub(slug: string, para: { repo: string; branch: string; mensagem: string }): Promise<{ url: string; mudou: boolean }> {
+  const dir = dirSite(slug)
+  const { login, git } = await conta()
+  const g = (...a: string[]) => rodar("git", [...git, ...a], dir)
+  const { branch } = para
+  await g("check-ref-format", "refs/heads/" + branch).catch(() => { throw new Error("O nome da branch não é válido.") })
+  const repo = login + "/" + para.repo
   etapa("repositorio")
   const existe = await rodar(GH, ["repo", "view", repo, "--json", "isPrivate", "--jq", ".isPrivate"]).catch(() => null)
-  if (existe === "false") throw new Error(`O repositório ${repo} é público. Deixe privado no GitHub antes de guardar o site nele.`)
+  if (existe === "false") throw new Error(`O repositório ${repo} é público. Deixe privado no GitHub ou escolha outro nome.`)
   if (existe === null) await rodar(GH, ["repo", "create", repo, "--private", "--description", "Site TipoBox"])
+  etapa("registrar")
+  const mudou = (await g("diff", "--cached", "--name-only")) !== ""
+  if (mudou) await g("commit", "-q", "-m", para.mensagem)
   try {
     etapa("enviar")
-    await rodar("git", [...git, "push", "--progress", `https://github.com/${repo}.git`, "HEAD:refs/heads/main"], dir, "enviar")
+    await rodar("git", [...git, "push", "--progress", `https://github.com/${repo}.git`, "HEAD:refs/heads/" + branch], dir, "enviar")
   } catch (e) {
-    // Nunca força: o que está lá pode ter vindo de outro computador
-    if (/rejected|fetch first|fast-forward|git pull/.test((e as Error).message)) throw new Error("O GitHub tem uma versão deste site que não está aqui, enviada de outro computador. Não enviei nada, para não apagar aquela.")
+    // Nunca força: o que está lá pode ter vindo de outro computador, ou ser de outro projeto
+    if (/rejected|fetch first|fast-forward|git pull/.test((e as Error).message)) throw new Error(`A branch ${branch} de ${repo} tem algo que não está aqui. Não enviei nada, para não apagar. Escolha outra branch ou outro repositório.`)
     throw e
   }
-  return { url: "https://github.com/" + repo, mudou }
+  await g("config", "--local", "tipobox.repo", para.repo)
+  await g("config", "--local", "tipobox.branch", branch)
+  await rodar(GH, ["repo", "edit", repo, "--add-topic", ASSUNTO]).catch(() => {})
+  return { url: "https://github.com/" + repo + (branch === "main" ? "" : "/tree/" + branch), mudou }
 }
 
-export async function sitesNoGithub(): Promise<Array<{ slug: string; em: string }>> {
+/** Nome do site a partir do nome do repositório. */
+const slugDe = (repo: string) => (repo.startsWith(PREFIXO) ? repo.slice(PREFIXO.length) : repo).toLowerCase().replace(/[^a-z0-9-]+/g, "-").replace(/^-+/, "").slice(0, 40)
+
+export async function sitesNoGithub(): Promise<Array<{ repo: string; slug: string; em: string }>> {
   const { login } = await conta()
-  const lista = JSON.parse(await rodar(GH, ["repo", "list", login, "--limit", "500", "--json", "name,pushedAt"])) as Array<{ name: string; pushedAt: string }>
-  return lista.filter((r) => r.name.startsWith(PREFIXO)).map((r) => ({ slug: r.name.slice(PREFIXO.length), em: r.pushedAt }))
+  const lista = JSON.parse(await rodar(GH, ["repo", "list", login, "--limit", "500", "--json", "name,pushedAt,repositoryTopics"])) as Array<{ name: string; pushedAt: string; repositoryTopics: Array<{ name: string }> | null }>
+  return lista.filter((r) => r.name.startsWith(PREFIXO) || r.repositoryTopics?.some((t) => t.name === ASSUNTO)).map((r) => ({ repo: r.name, slug: slugDe(r.name), em: r.pushedAt }))
 }
 
-export async function trazerDoGithub(slug: string): Promise<SiteEntregue> {
+export async function trazerDoGithub(repo: string): Promise<SiteEntregue> {
+  const slug = slugDe(repo)
   const { login, git } = await conta()
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), "tipobox-github-"))
   try {
     const copia = path.join(tmp, "site")
     etapa("baixar")
-    await rodar("git", [...git, "clone", "--progress", `https://github.com/${login}/${PREFIXO}${slug}.git`, copia], undefined, "baixar")
+    await rodar("git", [...git, "clone", "--progress", `https://github.com/${login}/${repo}.git`, copia], undefined, "baixar")
     const saida = await tipobox(["importar", slug, "--pasta=" + copia, "--porta=" + (await portaLivre())])
     // O histórico vem junto: o próximo "Guardar" continua dele
     await fs.cp(path.join(copia, ".git"), path.join(dirSite(slug), ".git"), { recursive: true })
+    const g = (...a: string[]) => rodar("git", [...git, ...a], dirSite(slug))
+    await g("config", "--local", "tipobox.repo", repo)
+    await g("config", "--local", "tipobox.branch", await g("symbolic-ref", "--short", "HEAD"))
     return await entregarSite(slug, saida)
   } finally {
     await fs.rm(tmp, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})

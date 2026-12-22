@@ -1,13 +1,14 @@
 // Central TipoBox (Windows e Linux): janela, dependências e o servidor interno.
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, shell, utilityProcess } from "electron"
 import fs from "node:fs/promises"
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, watch, writeFileSync } from "node:fs"
+import { existsSync, mkdirSync, watch } from "node:fs"
 import path from "node:path"
 import { execFile } from "node:child_process"
 import { fileURLToPath } from "node:url"
 import { acharPhp, baixarPhp, pastaIni } from "./php.mjs"
 import { vigiarSites } from "./bandeja.mjs"
 import { vigiarAtualizacao } from "./atualizar.mjs"
+import { prepararMotor, religarSites } from "./motor.mjs"
 import { aplicarNucleo, buscarNucleo, versaoNucleo } from "./nucleo.mjs"
 import { acharGh, baixarGh, contaGithub, entrarGithub } from "./github.mjs"
 
@@ -25,20 +26,8 @@ const DEV = process.env.TB_DEV === "1"
 if (DEV && !ENSAIO) app.setPath("userData", path.join(app.getPath("appData"), "Central TipoBox dev"))
 
 const DADOS = app.getPath("userData")
-const MOTOR = app.isPackaged ? path.join(process.resourcesPath, "motor") : path.join(AQUI, "../app-dist/motor")
-// Os sites apontam para o núcleo por atalho, e o AppImage do Linux abre cada vez de uma pasta: lá usa uma cópia num lugar fixo
-const RAIZ = WINDOWS || !app.isPackaged ? MOTOR : path.join(DADOS, "motor")
-function prepararMotor() {
-  if (RAIZ === MOTOR) return
-  const marca = path.join(RAIZ, ".versao")
-  if (existsSync(marca) && readFileSync(marca, "utf8") === app.getVersion()) return
-  const novo = RAIZ + ".novo"
-  rmSync(novo, { recursive: true, force: true })
-  cpSync(MOTOR, novo, { recursive: true })
-  writeFileSync(path.join(novo, ".versao"), app.getVersion())
-  rmSync(RAIZ, { recursive: true, force: true })
-  renameSync(novo, RAIZ)
-}
+// Instalado, o motor é aberto fora da pasta do programa (motor.mjs)
+const RAIZ = app.isPackaged ? path.join(DADOS, "motor") : path.join(AQUI, "../app-dist/motor")
 /** Depois de uma atualização, deixa o banco de cada site em dia (o que está desligado também seria visto ao ligar). */
 async function atualizarSites() {
   const versao = app.getVersion() + " " + versaoNucleo(RAIZ)
@@ -144,7 +133,20 @@ async function abrirCentral() {
   await novaJanela("preload.cjs").loadURL("http://localhost:" + PORTA + "/")
 }
 
-const abrirConexoes = () => novaJanela("preload-conexoes.cjs").loadFile(path.join(AQUI, "conexoes.html"))
+const abrirConexoes = (primeira = false) => novaJanela("preload-conexoes.cjs").loadFile(path.join(AQUI, "conexoes.html"), primeira ? { hash: "primeira" } : {})
+
+let preparo = null
+let preparoPronto = false
+function mostrarPreparo(pct) {
+  if (!preparo) {
+    preparo = novaJanela("preload-conexoes.cjs")
+    void preparo.loadFile(path.join(AQUI, "preparando.html")).then(() => { preparoPronto = true }, () => {})
+  }
+  if (preparo.isDestroyed()) return
+  preparo.setProgressBar(pct < 100 ? pct / 100 : -1)
+  if (!preparoPronto) return
+  preparo.webContents.executeJavaScript("document.querySelector('progress').value=" + Number(pct)).catch(() => {})
+}
 
 // ---------- Avisos ----------
 
@@ -270,6 +272,7 @@ ipcMain.handle("abrir-conexoes", (e) => { if (daCentral(e.senderFrame?.url)) voi
 
 // ---------- Início e fim ----------
 
+let saindo = false
 async function iniciar() {
   await app.whenReady()
   nativeTheme.themeSource = (await lerConfig()).tema ?? "system"
@@ -282,8 +285,16 @@ async function iniciar() {
     vigiar()
     return abrirCentral()
   }
-  prepararMotor()
-  if (app.isPackaged) await aplicarNucleo({ raiz: RAIZ, dados: DADOS })
+  if (app.isPackaged) {
+    try {
+      await prepararMotor({ recursos: process.resourcesPath, raiz: RAIZ, aviso: mostrarPreparo })
+    } catch (err) {
+      dialog.showErrorBox("Central TipoBox", "Não consegui preparar a central. Feche e abra de novo.\n\n" + (err instanceof Error ? err.message : String(err)))
+      return app.exit(1)
+    }
+    await aplicarNucleo({ raiz: RAIZ, dados: DADOS })
+    await religarSites({ sites: SITES, raiz: RAIZ })
+  }
   if (app.isPackaged && !ENSAIO) vigiarAtualizacao({ janela: () => janela, antesDeInstalar: desligarServidor })
   mkdirSync(SITES, { recursive: true })
   mkdirSync(ZIPS, { recursive: true })
@@ -293,12 +304,13 @@ async function iniciar() {
   const { session } = await import("electron")
   session.defaultSession.on("will-download", (_e, item) => { if (item.getFilename().endsWith(".zip")) item.cancel() })
   php = (await acharPhp(DADOS)).exe
-  if (!php) return abrirConexoes()
+  if (!php) return abrirConexoes(true)
   await atualizarSites()
   try {
     await abrirCentral()
     if (app.isPackaged && !ENSAIO) void vigiarNucleo()
   } catch (err) {
+    if (saindo) return // fechou enquanto carregava: não é erro
     dialog.showErrorBox("Central TipoBox", err instanceof Error ? err.message : String(err))
     await abrirConexoes()
   }
@@ -309,6 +321,7 @@ else {
   app.on("second-instance", mostrarJanela)
   app.on("window-all-closed", () => app.quit())
   app.on("before-quit", (e) => {
+    saindo = true
     login?.cancelar()
     if (!servidor) return
     e.preventDefault()

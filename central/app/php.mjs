@@ -12,7 +12,8 @@ const WINDOWS = process.platform === "win32"
 /** Onde está um programa no PATH. */
 export const noPath = async (nome) => (await (WINDOWS ? exec("where.exe", [nome], { windowsHide: true }) : exec("which", ["-a", nome])).catch(() => ({ stdout: "" }))).stdout.split(/\r?\n/).filter((l) => (WINDOWS ? l.toLowerCase().endsWith(".exe") : l))
 const EXTENSOES = ["curl", "exif", "fileinfo", "gd", "intl", "mbstring", "openssl", "pdo_mysql", "pdo_sqlite", "sodium", "zip"]
-const PRECISA = ["curl", "fileinfo", "gd", "mbstring", "openssl", "pdo_sqlite", "sodium", "zip"]
+// sodium fica de fora: só serve para a hospedagem conferir atualizações, e o PHP do app no Linux não tem
+const PRECISA = ["curl", "fileinfo", "gd", "mbstring", "openssl", "pdo_sqlite", "zip"]
 const LISTA = "https://downloads.php.net/~windows/releases/"
 const RAMO = "8.4"
 

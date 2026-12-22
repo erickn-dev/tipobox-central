@@ -28,10 +28,10 @@ export function TrazerGithub() {
   const [pronto, setPronto] = useState<SiteEntregue | null>(null)
   const { data, error, isFetching } = useQuery({ queryKey: ["github-sites"], queryFn: () => listar(), enabled: aberto && !pronto, retry: false, staleTime: 0 })
 
-  async function um(slug: string) {
+  async function um(repo: string, slug: string) {
     setTrazendo(slug)
     try {
-      const r = await rodar((tarefa) => trazer({ data: { slug, tarefa } }))
+      const r = await rodar((tarefa) => trazer({ data: { repo, tarefa } }))
       if (!(await sitesDb().catch(() => [])).some((s) => s.slug === slug)) {
         await registrarSite(slug, r.nome, null).catch((err: Error) => toast.warning("O site veio, mas não foi registrado no Supabase: " + err.message))
       }
@@ -61,9 +61,9 @@ export function TrazerGithub() {
           : (
             <ul className="max-h-80 divide-y overflow-auto rounded-xl border">
               {data.map((s) => (
-                <li key={s.slug} className="flex items-center justify-between gap-3 p-3">
-                  <span className="min-w-0"><span className="block truncate font-medium">{s.slug}</span><span className="text-xs text-muted-foreground">{quando.format(new Date(s.em))}</span></span>
-                  <Button size="sm" variant="outline" disabled={!!trazendo} onClick={() => um(s.slug)}>{trazendo === s.slug && <Giro />} Trazer</Button>
+                <li key={s.repo} className="flex items-center justify-between gap-3 p-3">
+                  <span className="min-w-0"><span className="block truncate font-medium">{s.slug}</span><span className="text-xs text-muted-foreground">{s.repo}, {quando.format(new Date(s.em))}</span></span>
+                  <Button size="sm" variant="outline" disabled={!!trazendo} onClick={() => um(s.repo, s.slug)}>{trazendo === s.slug && <Giro />} Trazer</Button>
                 </li>
               ))}
             </ul>

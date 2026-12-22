@@ -4,7 +4,7 @@ import fs from "node:fs/promises"
 import path from "node:path"
 import { soLocal } from "./auth"
 import { comTarefa, verAndamento } from "./tarefas.server"
-import { RAIZ, SLUG, desligarSite, dirSite, entregarSite, gerarZip, gravarJson, ligarSite, lerJson, listarLocais, noAr, novoSite, portaLivre, portaLocal, secoesInicio, tipobox, type Secao, type Tipo } from "./sites.server"
+import { RAIZ, SLUG, desligarSite, dirSite, entregarSite, gerarEstatico, gerarZip, gravarJson, ligarSite, lerJson, listarLocais, noAr, novoSite, portaLivre, portaLocal, secoesInicio, tipobox, type Secao, type Tipo } from "./sites.server"
 
 const slug = z.string().regex(SLUG, "Use minúsculas, números e hífen.")
 
@@ -202,10 +202,21 @@ export const loginGithub = createServerFn({ method: "POST" })
     return c.andamentoLogin()
   })
 
+const repositorio = z.string().regex(/^(?!\.)[A-Za-z0-9._-]{1,100}$/, "Nome do repositório: letras, números, hífen, ponto e _")
+
+/** O que vai para o GitHub, para conferir antes. Não envia nada. */
+export const conferirGithub = createServerFn({ method: "POST" })
+  .middleware([soLocal])
+  .validator(z.object({ slug }))
+  .handler(async ({ data }) => (await import("./github.server")).prepararGithub(data.slug))
+
 export const guardarGithub = createServerFn({ method: "POST" })
   .middleware([soLocal])
-  .validator(z.object({ slug, tarefa }))
-  .handler(async ({ data }) => comTarefa(data.tarefa, async () => (await import("./github.server")).guardarNoGithub(data.slug)))
+  .validator(z.object({
+    slug, tarefa, repo: repositorio, mensagem: z.string().trim().min(1, "Escreva a mensagem.").max(500),
+    branch: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._\/-]{0,99}$/, "Nome da branch: letras, números, hífen, ponto e /"),
+  }))
+  .handler(async ({ data }) => comTarefa(data.tarefa, async () => (await import("./github.server")).guardarNoGithub(data.slug, data)))
 
 /** Sites guardados no GitHub que ainda não estão neste computador. */
 export const listarGithub = createServerFn({ method: "GET" })
@@ -217,13 +228,19 @@ export const listarGithub = createServerFn({ method: "GET" })
 
 export const trazerGithub = createServerFn({ method: "POST" })
   .middleware([soLocal])
-  .validator(z.object({ slug, tarefa }))
-  .handler(async ({ data }) => comTarefa(data.tarefa, async () => (await import("./github.server")).trazerDoGithub(data.slug)))
+  .validator(z.object({ repo: repositorio, tarefa }))
+  .handler(async ({ data }) => comTarefa(data.tarefa, async () => (await import("./github.server")).trazerDoGithub(data.repo)))
 
 export const gerarPacote = createServerFn({ method: "POST" })
   .middleware([soLocal])
   .validator(z.object({ slug, url: z.url({ protocol: /^https?$/ }), emailAdmin: z.string().email("E-mail do admin inválido."), tarefa }))
   .handler(({ data }) => comTarefa(data.tarefa, () => gerarZip(data.slug, data.url, data.emailAdmin)))
+
+/** Site só com HTML, para hospedagem grátis sem PHP. */
+export const gerarSiteEstatico = createServerFn({ method: "POST" })
+  .middleware([soLocal])
+  .validator(z.object({ slug, url: z.url({ protocol: /^https?$/ }), tarefa }))
+  .handler(({ data }) => comTarefa(data.tarefa, () => gerarEstatico(data.slug, data.url)))
 
 /** Zip só com o código novo, para subir por cima do site que já está no ar. Volta em base64 para o navegador baixar. */
 export const gerarAtualizacao = createServerFn({ method: "POST" })
