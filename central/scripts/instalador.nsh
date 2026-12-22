@@ -10,6 +10,9 @@
 !macroend
 
 !ifndef BUILD_UNINSTALLER
+; O electron-builder só inclui estes dois quando a macro abaixo não existe
+!include "getProcessInfo.nsh"
+Var pid
 !macro customCheckAppRunning
   Var /GLOBAL tbTrocada
   Var /GLOBAL tbVez
