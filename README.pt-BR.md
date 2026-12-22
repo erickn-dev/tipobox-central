@@ -9,7 +9,7 @@ Crie, edite e publique sites no seu computador
 [![Versão](https://img.shields.io/github/v/release/erickn-dev/tipobox-central?label=vers%C3%A3o&color=171717)](https://github.com/erickn-dev/tipobox-central/releases/latest)
 ![Windows e Linux](https://img.shields.io/badge/Windows%20e%20Linux-x64-171717)
 
-**[Baixar a última versão](https://github.com/erickn-dev/tipobox-central/releases/latest)**
+**[Baixar a última versão](https://github.com/erickn-dev/tipobox-central/releases/latest)** · [Site](https://erickn-dev.github.io/tipobox/pt)
 
 [English](README.md) · Português
 
