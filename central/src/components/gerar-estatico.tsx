@@ -5,10 +5,11 @@ import { useQuery } from "@tanstack/react-query"
 import { ExternalLinkIcon, FileArchiveIcon, FolderIcon, GlobeIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
 import { gerarSiteEstatico, publicarGithubPages, verContas } from "@/lib/api"
-import type { PagesConfirmar, PagesEntregue } from "@/lib/pages.server"
+import type { Aceite, PagesConfirmar, PagesEntregue } from "@/lib/pages.server"
 import { EsqueletoLinhas } from "@/components/esqueleto"
 import type { EstaticoEntregue } from "@/lib/sites.server"
 import { noApp } from "@/lib/app"
+import { EscolherRepo, useRepos } from "@/components/escolher-repo"
 import { Dado, Dados, Feito } from "@/components/entrega"
 import { useAtualizarNoGithub, useNoGithub } from "@/components/no-github"
 import { Progresso, useTarefa } from "@/components/progresso"
@@ -46,24 +47,34 @@ export function GerarEstatico({ slug, aberto, onAberto, onTirar }: { slug: strin
   )
 }
 
+const PERGUNTAS: Record<Aceite, { titulo: (repo: string) => string; texto: string; botao: string }> = {
+  codigo: { titulo: (r) => "Usar o repositório " + r + "?", texto: "Ele já existe e tem outras coisas. O site vai numa branch separada, chamada site. O que já está lá não muda.", botao: "Usar este repositório" },
+  site: { titulo: (r) => "Trocar o site que está em " + r + "?", texto: "Outro site já foi publicado nele pela central. Este entra no lugar.", botao: "Trocar o site" },
+  publico: { titulo: (r) => "Deixar " + r + " público?", texto: "No plano grátis, o GitHub só publica de repositório público. Tudo o que está nele fica visível para qualquer pessoa, inclusive o histórico.", botao: "Deixar público e publicar" },
+}
+
 function NoPages({ slug, onOcupado, onTirar }: { slug: string; onOcupado: (v: boolean) => void; onTirar: () => void }) {
   const contas = useServerFn(verContas)
   const publicar = useServerFn(publicarGithubPages)
   const { andamento, rodar } = useTarefa("pages")
   const { data } = useQuery({ queryKey: ["contas"], queryFn: () => contas(), staleTime: 60_000 })
-  const [repo, setRepo] = useState(() => localStorage.getItem("pages:" + slug) ?? slug)
+  const [escolhido, setRepo] = useState<string | null>(null)
   const [pronto, setPronto] = useState<PagesEntregue | null>(null)
   const login = data?.conta?.login
   const noAr = useNoGithub(slug)?.pages
+  const repos = useRepos(slug, !!login)
+  // Onde está no ar, onde já esteve, onde o projeto está guardado ou um novo com o nome do site
+  const repo = escolhido ?? noAr?.repo ?? localStorage.getItem("pages:" + slug) ?? repos.data?.guardado ?? slug
+  const privado = repos.data?.repos.find((r) => r.nome === repo)?.privado
   const atualizar = useAtualizarNoGithub()
 
-  const [pergunta, setPergunta] = useState<PagesConfirmar | null>(null)
+  const [pergunta, setPergunta] = useState<(PagesConfirmar & { aceitos: Aceite[] }) | null>(null)
 
-  async function enviar(confirmado: boolean) {
+  async function enviar(aceitos: Aceite[]) {
     onOcupado(true)
     try {
-      const r = await rodar((tarefa) => publicar({ data: { slug, repo, confirmado, tarefa } }))
-      if ("confirmar" in r) return setPergunta(r)
+      const r = await rodar((tarefa) => publicar({ data: { slug, repo, aceitos, tarefa } }))
+      if ("confirmar" in r) return setPergunta({ ...r, aceitos })
       setPergunta(null)
       setPronto(r)
       localStorage.setItem("pages:" + slug, repo)
@@ -89,7 +100,7 @@ function NoPages({ slug, onOcupado, onTirar }: { slug: string; onOcupado: (v: bo
     )
   }
   if (andamento) return <Progresso tipo="pages" andamento={andamento} />
-  if (!data) return <EsqueletoLinhas linhas={2} className="h-12" />
+  if (!data || (login && repos.isLoading)) return <EsqueletoLinhas linhas={2} className="h-12" />
   if (!login) {
     return (
       <div className="space-y-4 text-sm">
@@ -102,20 +113,20 @@ function NoPages({ slug, onOcupado, onTirar }: { slug: string; onOcupado: (v: bo
     return (
       <div className="space-y-4">
         <div className="space-y-2 text-sm">
-          <p className="font-medium break-words">{pergunta.confirmar === "site" ? "Trocar o site que está em " : "Usar o repositório "}{pergunta.repo}?</p>
-          <p className="text-muted-foreground">{pergunta.confirmar === "site"
-            ? "Outro site já foi publicado nele pela central. Este entra no lugar."
-            : "Ele já existe e tem outras coisas. O site vai numa branch separada, chamada site. O que já está lá não muda."}</p>
+          <p className="font-medium break-words">{PERGUNTAS[pergunta.confirmar].titulo(pergunta.repo)}</p>
+          <p className="text-muted-foreground">{pergunta.confirmar === "publico" && pergunta.projeto
+            ? "No plano grátis, o GitHub só publica de repositório público. Neste está o projeto: o tema, todos os textos e as fotos ficam visíveis para qualquer pessoa, com o histórico. Senhas, contas e banco não estão nele. Para manter o projeto privado, escolha ou crie outro."
+            : PERGUNTAS[pergunta.confirmar].texto}</p>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setPergunta(null)}>Escolher outro</Button>
-          <Button onClick={() => enviar(true)}>{pergunta.confirmar === "site" ? "Trocar o site" : "Usar este repositório"}</Button>
+          <Button onClick={() => enviar([...pergunta.aceitos, pergunta.confirmar])}>{PERGUNTAS[pergunta.confirmar].botao}</Button>
         </DialogFooter>
       </div>
     )
   }
   return (
-    <form onSubmit={(e) => { e.preventDefault(); void enviar(false) }} className="min-w-0 space-y-4">
+    <form onSubmit={(e) => { e.preventDefault(); void enviar([]) }} className="min-w-0 space-y-4">
       {noAr && (
         <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
           <div className="min-w-0 text-sm">
@@ -125,12 +136,11 @@ function NoPages({ slug, onOcupado, onTirar }: { slug: string; onOcupado: (v: bo
           <Button type="button" variant="outline" size="sm" onClick={onTirar}>Tirar do ar</Button>
         </div>
       )}
-      <div className="space-y-2">
-        <Label htmlFor="pages-repo">Repositório</Label>
-        <Input id="pages-repo" value={repo} onChange={(e) => setRepo(e.target.value)} pattern="[A-Za-z0-9_\-][A-Za-z0-9._\-]*" maxLength={100} spellCheck={false} autoComplete="off" required />
-        <p className="text-xs break-all text-muted-foreground">Endereço: {login.toLowerCase()}.github.io{repo.toLowerCase() === login.toLowerCase() + ".github.io" ? "" : "/" + repo}. Pode ser um que já existe; se não existir, a central cria.</p>
-      </div>
-      <p className="text-sm text-muted-foreground">O repositório é público: qualquer pessoa vê as páginas e as fotos. Senhas, contas e banco não vão.</p>
+      <EscolherRepo slug={slug} valor={repo} onValor={setRepo} />
+      <p className="text-xs break-all text-muted-foreground">Endereço: {login.toLowerCase()}.github.io{repo.toLowerCase() === login.toLowerCase() + ".github.io" ? "" : "/" + repo}</p>
+      <p className="text-sm text-muted-foreground">{privado
+        ? "Este repositório é privado. Se o seu plano do GitHub não publicar de um privado, a central pergunta antes de mudar algo."
+        : "O repositório é público: qualquer pessoa vê as páginas e as fotos. Senhas, contas e banco não vão."}</p>
       <DialogFooter><Button type="submit">{noAr?.repo === repo ? "Publicar de novo" : "Publicar no GitHub Pages"}</Button></DialogFooter>
     </form>
   )

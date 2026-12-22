@@ -57,6 +57,22 @@ E ligue o tipo ao bloco em `tema/blocos.php`: `'conteudo' => ['beneficio' => tru
 
 Uma sequência em que cada passo tem uma ilustração própria, feita em código (ex.: um "Como funciona" em que cada passo tem a sua animação), pode ter campos fixos: trocar a ordem separaria o texto do desenho. Deixe um comentário no `blocos.php` dizendo isso.
 
+## SEO (Google e link compartilhado)
+
+As tags já saem prontas de `tb_seo()`. O cliente edita em um lugar só para cada coisa:
+
+| O quê | Onde se edita | Pelo MCP |
+|---|---|---|
+| Título e descrição da página inicial (`/`) | painel → Configurações | `salvar_configuracoes` |
+| Imagem do link compartilhado (padrão do site), ícone, código do Google, aparecer ou não no Google | painel → Configurações | `salvar_configuracoes` |
+| Página de um item (post, produto) | dentro do item, em SEO | `salvar_item` com `seo` |
+| Página fixa do tema (`/blog`, `/contato`) | título e descrição que o tema passa para `tb_seo([...])` | arquivo do tema |
+
+- **Não crie um tipo de conteúdo para o SEO da página inicial.** O cliente procura em Configurações e não acha.
+- **Site em dois idiomas:** Configurações vale para o `/`. Só o outro idioma ganha um tipo `unico`, com o idioma no nome (ex.: `"nome": "Google em português"`), e o tema passa os campos dele para `tb_seo()` apenas naquela página. Não repita ali os campos do idioma principal.
+- **Imagem:** só passe `imagem` para `tb_seo()` se a página tiver uma própria. Sem ela, vale a de Configurações.
+- Em `<head>` do tema, não repita `<title>`, `description`, `canonical` nem `og:`: o `$seo` já traz.
+
 ## Antes de entregar
 
 No `/tb-admin`, para **cada** lista do site:

@@ -54,6 +54,22 @@ export async function repoGuardado(slug: string): Promise<string> {
   return escolhido || PREFIXO + slug
 }
 
+// Em qual repositório cada site foi publicado no GitHub Pages (pages.server.ts)
+export const REGISTRO = path.join(process.env.TIPOBOX_CENTRAL_DADOS || path.join(os.homedir(), ".tipobox-central"), "github-pages.json")
+export const lerRegistro = () => fs.readFile(REGISTRO, "utf8").then((t) => JSON.parse(t) as Record<string, string>, () => ({}) as Record<string, string>)
+
+export interface RepoGithub { nome: string; privado: boolean }
+/** Repositórios da conta para escolher, do mexido por último ao mais antigo, e onde este site já está guardado. */
+export async function listarRepos(slug: string): Promise<{ repos: RepoGithub[]; guardado: string | null }> {
+  const { login } = await conta()
+  const lista = JSON.parse(await rodar(GH, ["repo", "list", login, "--limit", "500", "--no-archived", "--json", "name,visibility,pushedAt"])) as Array<{ name: string; visibility: string; pushedAt: string }>
+  const nome = await repoGuardado(slug)
+  return {
+    repos: lista.sort((a, b) => b.pushedAt.localeCompare(a.pushedAt)).map((r) => ({ nome: r.name, privado: r.visibility !== "PUBLIC" })),
+    guardado: lista.find((r) => r.name.toLowerCase() === nome.toLowerCase())?.name ?? null,
+  }
+}
+
 export interface Preparo {
   conta: string; repo: string; branch: string; mensagem: string
   arquivos: Array<{ tipo: "novo" | "mudou" | "saiu"; nome: string }>; total: number
@@ -100,7 +116,8 @@ export async function guardarNoGithub(slug: string, para: { repo: string; branch
   const repo = login + "/" + para.repo
   etapa("repositorio")
   const existe = await rodar(GH, ["repo", "view", repo, "--json", "isPrivate", "--jq", ".isPrivate"]).catch(() => null)
-  if (existe === "false") throw new Error(`O repositório ${repo} é público. Deixe privado no GitHub ou escolha outro nome.`)
+  // Público só se a pessoa abriu este mesmo repositório para publicar o site dela
+  if (existe === "false" && (await lerRegistro())[slug] !== para.repo) throw new Error(`O repositório ${repo} é público. Deixe privado no GitHub ou escolha outro nome.`)
   if (existe === null) await rodar(GH, ["repo", "create", repo, "--private", "--description", "Site TipoBox"])
   etapa("registrar")
   const mudou = (await g("diff", "--cached", "--name-only")) !== ""

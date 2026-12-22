@@ -13,6 +13,7 @@ contextBridge.exposeInMainWorld("tipobox", {
   // Versão nova da central (app/atualizar.mjs). No bun run dev não existe
   atualizacao: {
     ver: () => ipcRenderer.invoke("atualizacao-ver").catch(() => null),
+    procurar: () => ipcRenderer.invoke("atualizacao-procurar"),
     instalar: () => ipcRenderer.invoke("atualizacao-instalar"),
     aoMudar: (fn) => {
       const ouvir = (_e, estado) => fn(estado)

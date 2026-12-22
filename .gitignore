@@ -1,6 +1,8 @@
 node_modules/
 dist/
 vendor/
+# As bibliotecas de animação dos modelos vão para o repositório: o app é montado a partir dele
+!modelos/_base/tema/assets/vendor/
 .env
 .env.*
 !.env.example

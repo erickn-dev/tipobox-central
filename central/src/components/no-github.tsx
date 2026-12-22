@@ -19,7 +19,7 @@ export function useNoGithub(slug: string) {
 }
 export function useAtualizarNoGithub() {
   const qc = useQueryClient()
-  return () => qc.invalidateQueries({ queryKey: CHAVE })
+  return () => Promise.all([qc.invalidateQueries({ queryKey: CHAVE }), qc.invalidateQueries({ queryKey: ["repos"] })])
 }
 
 /** Selos do cartão, na lista de sites. */
@@ -73,7 +73,7 @@ export function TirarDoAr({ slug, aberto, onAberto }: { slug: string; aberto: bo
     if (!pages) return
     setOcupado(true)
     try {
-      await tirar({ data: { repo: pages.repo } })
+      await tirar({ data: { slug, repo: pages.repo } })
       toast.success("O site saiu do ar. Pode levar alguns minutos para sumir do navegador.")
       onAberto(false)
     } catch (e) {
@@ -89,7 +89,7 @@ export function TirarDoAr({ slug, aberto, onAberto }: { slug: string; aberto: bo
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Tirar do GitHub Pages?</DialogTitle>
-          <DialogDescription>{pages && <span className="break-words">{pages.url.replace("https://", "")} para de funcionar e {pages.aParte ? `a branch site sai do repositório ${pages.repo}. O resto dele não muda.` : `o repositório ${pages.repo} fica privado.`} </span>}O projeto continua neste computador, e dá para publicar de novo quando quiser.</DialogDescription>
+          <DialogDescription>{pages && <span className="break-words">{pages.url.replace("https://", "")} para de funcionar e {pages.projeto ? `o repositório ${pages.repo} volta a ser privado, com o projeto guardado nele.` : pages.aParte ? `a branch site sai do repositório ${pages.repo}. O resto dele não muda.` : `o repositório ${pages.repo} fica privado.`} </span>}O projeto continua neste computador, e dá para publicar de novo quando quiser.</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" disabled={ocupado} onClick={() => onAberto(false)}>Cancelar</Button>

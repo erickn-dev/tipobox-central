@@ -242,6 +242,12 @@ export const gerarSiteEstatico = createServerFn({ method: "POST" })
   .validator(z.object({ slug, url: z.url({ protocol: /^https?$/ }), tarefa }))
   .handler(({ data }) => comTarefa(data.tarefa, () => gerarEstatico(data.slug, data.url)))
 
+/** Repositórios da conta, para escolher. */
+export const verRepos = createServerFn({ method: "GET" })
+  .middleware([soLocal])
+  .validator(z.object({ slug }))
+  .handler(async ({ data }) => (await import("./github.server")).listarRepos(data.slug))
+
 /** O que cada site tem no GitHub: projeto guardado e site no ar. null sem conta conectada. */
 export const verGithub = createServerFn({ method: "GET" })
   .middleware([soLocal])
@@ -249,14 +255,14 @@ export const verGithub = createServerFn({ method: "GET" })
 
 export const tirarPages = createServerFn({ method: "POST" })
   .middleware([soLocal])
-  .validator(z.object({ repo: repositorio }))
-  .handler(async ({ data }) => (await import("./pages.server")).tirarDoPages(data.repo))
+  .validator(z.object({ slug, repo: repositorio }))
+  .handler(async ({ data }) => (await import("./pages.server")).tirarDoPages(data.slug, data.repo))
 
 /** Gera o site estático e coloca no ar pelo GitHub Pages. O repositório é público. */
 export const publicarGithubPages = createServerFn({ method: "POST" })
   .middleware([soLocal])
-  .validator(z.object({ slug, repo: repositorio, confirmado: z.boolean(), tarefa }))
-  .handler(async ({ data }) => comTarefa(data.tarefa, async () => (await import("./pages.server")).publicarPages(data.slug, data.repo, data.confirmado)))
+  .validator(z.object({ slug, repo: repositorio, aceitos: z.array(z.enum(["codigo", "site", "publico"])), tarefa }))
+  .handler(async ({ data }) => comTarefa(data.tarefa, async () => (await import("./pages.server")).publicarPages(data.slug, data.repo, data.aceitos)))
 
 /** Zip só com o código novo, para subir por cima do site que já está no ar. Volta em base64 para o navegador baixar. */
 export const gerarAtualizacao = createServerFn({ method: "POST" })

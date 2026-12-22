@@ -10,7 +10,7 @@ if (PHP_SAPI !== 'cli' || !is_file(($argv[1] ?? '') . '/config.php')) {
 define('TB_RAIZ', realpath($argv[1]));
 require TB_RAIZ . '/tipobox/bootstrap.php';
 
-use TipoBox\{Arquivo, Cache, Conteudo, Db, ErroHttp, Pagina, Site, Uploads};
+use TipoBox\{Arquivo, Cache, Configuracoes, Conteudo, Db, ErroHttp, Pagina, Site, Uploads};
 use TipoBox\Entidade\{Item, Midia};
 
 /** Tipo com "_" é interno (página, arquivo): não passa por aqui. */
@@ -18,6 +18,40 @@ function achar(mixed $id): Item
 {
     $i = Db::em()->find(Item::class, (int) $id);
     return $i && !str_starts_with($i->tipo, '_') ? $i : throw new ErroHttp(404, 'Item não encontrado.');
+}
+
+function imagemEnviada(string $caminho): void
+{
+    try {
+        Conteudo::normalizar(['tipo' => 'imagem'], $caminho);
+    } catch (InvalidArgumentException $e) {
+        throw new ErroHttp(422, $e->getMessage());
+    }
+}
+
+/** A tela Configurações do painel. */
+function verConfiguracoes(): array
+{
+    class_exists(Configuracoes::class) || throw new ErroHttp(409, 'O tb-admin deste site é antigo e não tem Configurações. Atualize o site na central.');
+    $c = Configuracoes::carregar();
+    // Só o que este site usa
+    foreach ($c['tem'] as $nome => $tem) {
+        if (!$tem) {
+            unset($c['valores'][$nome]);
+        }
+    }
+    return ['valores' => $c['valores'], 'se_ficar_vazio' => $c['padrao']];
+}
+
+/** Muda só o que veio. */
+function salvarConfiguracoes(array $novos): array
+{
+    $atuais = verConfiguracoes()['valores'];
+    if ($sobra = array_diff(array_keys($novos), array_keys($atuais))) {
+        throw new ErroHttp(422, 'Este site não usa: ' . implode(', ', $sobra));
+    }
+    Configuracoes::salvar($novos + $atuais);
+    return verConfiguracoes();
 }
 
 function salvarItem(array $d): array
@@ -32,6 +66,13 @@ function salvarItem(array $d): array
             $item = new Item($d['tipo']);
             $item->ordem = Conteudo::proximaOrdem($d['tipo']);
             $d += ['publicado' => true];
+        }
+    }
+    // Como nos campos: do SEO também só muda o que veio
+    if (is_array($d['seo'] ?? null)) {
+        $d['seo'] += ['titulo' => $item->seoTitulo, 'descricao' => $item->seoDescricao, 'imagem' => $item->seoImagem];
+        if (!empty($d['seo']['imagem']) && $d['seo']['imagem'] !== $item->seoImagem) {
+            imagemEnviada((string) $d['seo']['imagem']);
         }
     }
     Conteudo::preencher($item, $d);
@@ -109,6 +150,8 @@ try {
         'ver_pagina' => verPagina($d['pagina']),
         'salvar_pagina' => salvarPagina($d),
         'imagem' => guardarImagem($d['arquivo']),
+        'configuracoes' => verConfiguracoes(),
+        'salvar_configuracoes' => salvarConfiguracoes($d['valores']),
     };
     Cache::limpar();
     echo json_encode($r, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);

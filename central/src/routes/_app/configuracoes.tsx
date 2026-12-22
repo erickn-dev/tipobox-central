@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { conectarGithub, loginGithub, mudarPhp } from "@/lib/api"
 import { useContas } from "@/lib/contas"
 import { noApp } from "@/lib/app"
+import { ProcurarAtualizacao } from "@/components/atualizacao"
 import { EsqueletoLinhas } from "@/components/esqueleto"
 import { Giro } from "@/components/giro"
 import { TrocarSupabase } from "@/components/supabase"
@@ -31,6 +32,7 @@ function Configuracoes() {
         </div>
         <Button variant="outline" disabled={isFetching} onClick={() => refetch()}>{isFetching ? <Giro /> : <RefreshCwIcon />} Conferir</Button>
       </div>
+      <ProcurarAtualizacao />
       {error ? <p role="alert" className="rounded-xl border border-destructive/50 p-6 text-destructive">{error.message}</p>
         : !c ? <EsqueletoLinhas linhas={4} className="h-20" />
         : (

@@ -637,6 +637,17 @@ switch ($cmd) {
         $arquivos['404.html'] ??= $trocar(desenhar($dir, '/pagina-que-nao-existe-404')['corpo']);
 
         etapa('compactar', 0);
+        // Endereços escritos dentro de scripts: location.replace('/pt'), '/projetos'...
+        $nosScripts = function (string $js) use ($sub, $arquivos): string {
+            $js = preg_replace('#(\blocation(?:\.href)?\s*=\s*|\blocation\.(?:replace|assign)\(\s*)(["\'`])/(?!/)#', '${1}${2}' . $sub . '/', $js);
+            $paginas = array_map(fn ($n) => preg_quote(substr((string) $n, 0, -5), '#'), array_diff(preg_grep('/\.html$/', array_map('strval', array_keys($arquivos))), ['index.html', '404.html']));
+            return $paginas ? preg_replace('#(["\'`])/(?!' . preg_quote(substr($sub, 1), '#') . '/)(?=(?:' . implode('|', $paginas) . ')["\'`/?\#])#', '$1' . $sub . '/', $js) : $js;
+        };
+        if ($sub !== '') {
+            foreach (preg_grep('/\.html$/', array_map('strval', array_keys($arquivos))) as $nome) {
+                $arquivos[$nome] = preg_replace_callback('#(<script\b(?![^>]*\bsrc\s*=)[^>]*>)(.*?)(</script>)#is', fn ($m) => $m[1] . $nosScripts($m[2]) . $m[3], $arquivos[$nome]);
+            }
+        }
         // "/blog" com "/blog/texto" embaixo: o endereço vale com e sem a barra no fim
         foreach (array_keys($arquivos) as $nome) {
             $base = preg_replace('/\.html$/', '', (string) $nome);
@@ -666,6 +677,10 @@ switch ($cmd) {
                 if (preg_match('/\.(css|m?js|json|webmanifest|svg)$/i', $arq->getFilename())) {
                     $antes = file_get_contents($arq->getPathname());
                     $depois = $arquivosDoTema($antes);
+                    // Bibliotecas prontas ficam de fora
+                    if (preg_match('/\.m?js$/i', $arq->getFilename()) && !preg_match('#\.min\.m?js$|[/\\\\]vendor[/\\\\]#i', $arq->getPathname())) {
+                        $depois = $nosScripts($depois);
+                    }
                     $depois === $antes || file_put_contents($arq->getPathname(), $depois);
                 }
             }
@@ -840,8 +855,9 @@ switch ($cmd) {
 
     // Só o README e as imagens de central/publico/, sem lançar versão
     case 'leiame': {
-        enviarPublico($DADOS, realpath(RAIZ), 'erickn-dev/tipobox', 'README' . (is_string($o['rodape'] ?? null) ? "\n\n" . $o['rodape'] : ''), null, !empty($o['codigo']));
-        echo 'README atualizado: https://github.com/erickn-dev/tipobox' . PHP_EOL;
+        $repo = empty($o['central']) ? 'erickn-dev/tipobox' : REPO_CENTRAL;
+        enviarPublico($DADOS, realpath(RAIZ), $repo, 'README' . (is_string($o['rodape'] ?? null) ? "\n\n" . $o['rodape'] : ''), null, !empty($o['codigo']));
+        echo "README atualizado: https://github.com/{$repo}" . PHP_EOL;
         break;
     }
 

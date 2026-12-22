@@ -7,6 +7,7 @@ import { toast } from "sonner"
 import { conferirGithub, guardarGithub } from "@/lib/api"
 import { EsqueletoLinhas } from "@/components/esqueleto"
 import { useAtualizarNoGithub } from "@/components/no-github"
+import { EscolherRepo } from "@/components/escolher-repo"
 import { Feito } from "@/components/entrega"
 import { Progresso, useTarefa } from "@/components/progresso"
 import { Button } from "@/components/ui/button"
@@ -65,20 +66,12 @@ export function GuardarGithub({ slug, aberto, onAberto }: { slug: string; aberto
             </div>
           ) : !data ? <EsqueletoLinhas linhas={4} className="h-12" /> : (
             <form id="guardar-github" onSubmit={enviar} className="min-w-0 space-y-4">
-              <div className="grid gap-4 sm:grid-cols-[minmax(0,1fr)_9rem]">
-                <div className="min-w-0 space-y-2">
-                  <Label htmlFor="gh-repo">Repositório</Label>
-                  <div className="flex items-center gap-2">
-                    <span className="max-w-32 shrink-0 truncate text-sm text-muted-foreground">{data.conta} /</span>
-                    <Input {...campo("repo")} pattern="[A-Za-z0-9_\-][A-Za-z0-9._\-]*" maxLength={100} />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="gh-branch">Branch</Label>
-                  <Input {...campo("branch")} pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]*" maxLength={100} />
-                </div>
+              <EscolherRepo slug={slug} valor={form.repo} onValor={(repo) => setForm({ ...form, repo })} soPrivados />
+              <p className="flex items-center gap-2 text-xs text-muted-foreground"><LockIcon className="size-3.5 shrink-0" /> Só aparecem os privados. Um repositório novo já nasce privado.</p>
+              <div className="space-y-2">
+                <Label htmlFor="gh-branch">Branch</Label>
+                <Input {...campo("branch")} pattern="[A-Za-z0-9][A-Za-z0-9._\/\-]*" maxLength={100} />
               </div>
-              <p className="flex items-center gap-2 text-xs text-muted-foreground"><LockIcon className="size-3.5 shrink-0" /> Sempre privado. Se o repositório não existir, a central cria.</p>
               <div className="space-y-2">
                 <Label htmlFor="gh-mensagem">Mensagem do commit</Label>
                 <Input {...campo("mensagem")} maxLength={500} />
