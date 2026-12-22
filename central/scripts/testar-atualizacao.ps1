@@ -5,9 +5,20 @@ $programa = "$env:LOCALAPPDATA\Programs\tipobox-central"
 $sites = "$env:USERPROFILE\TipoBox\sites"
 $motor = "$env:APPDATA\Central TipoBox\motor"
 
+# Mostra quando cada etapa começa, para saber onde o tempo vai
+$etapas = [ordered]@{
+  "pasta antiga saiu do caminho" = { Test-Path "$programa.antigo" }
+  "abrindo o pacote"             = { Test-Path "$env:TEMP\ns*.tmp\7z-out\*" }
+  "copiando para o lugar"        = { (Test-Path "$env:TEMP\ns*.tmp\7z-out\resources") -and (Test-Path "$programa\*.pak") }
+  "app abriu"                    = { Get-Process "Central TipoBox" -ErrorAction SilentlyContinue | Where-Object { $_.StartTime -gt $script:inicio } }
+  "motor pronto"                 = { (Get-Item "$motor\.versao" -ErrorAction SilentlyContinue).LastWriteTime -gt $script:inicio }
+}
 function Esperar($oque, $segundos, $teste) {
   $t = [Diagnostics.Stopwatch]::StartNew()
+  $script:inicio = Get-Date
+  $vistas = @{}
   while ($t.Elapsed.TotalSeconds -lt $segundos) {
+    foreach ($e in $etapas.Keys) { if (-not $vistas[$e] -and (& $etapas[$e])) { $vistas[$e] = 1; Write-Host ("  {0,5:n0} s  {1}" -f $t.Elapsed.TotalSeconds, $e) } }
     if (& $teste) { Write-Host ("{0}: {1:n0} s" -f $oque, $t.Elapsed.TotalSeconds); return }
     Start-Sleep -Milliseconds 500
   }
@@ -47,4 +58,5 @@ Write-Host "Site inteiro depois de atualizar."
 $antes = (Get-Process "Central TipoBox" | Sort-Object StartTime)[0].StartTime
 Start-Process $novo "--updated", "--force-run"
 Esperar "Atualizar outra vez" 420 { $p = Get-Process "Central TipoBox" -ErrorAction SilentlyContinue | Sort-Object StartTime; $p -and $p[0].StartTime -gt $antes -and (Responde) }
+Esperar "Apagar a versão antiga" 90 { -not (Test-Path "$programa.antigo") }
 "{0:n0} MB instalados" -f ((Get-ChildItem $programa -Recurse -File | Measure-Object Length -Sum).Sum / 1MB)

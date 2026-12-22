@@ -300,6 +300,8 @@ async function iniciar() {
   mkdirSync(ZIPS, { recursive: true })
   avisarZips()
   vigiar()
+  // A versão anterior, que o instalador só tirou do caminho (scripts/instalador.nsh)
+  if (WINDOWS && app.isPackaged && !ENSAIO) setTimeout(() => fs.rm(path.dirname(process.execPath) + ".antigo", { recursive: true, force: true, maxRetries: 5, retryDelay: 1000 }).catch(() => {}), 15_000)
   // O zip já está na pasta de zips do site: não baixa uma segunda cópia
   const { session } = await import("electron")
   session.defaultSession.on("will-download", (_e, item) => { if (item.getFilename().endsWith(".zip")) item.cancel() })
