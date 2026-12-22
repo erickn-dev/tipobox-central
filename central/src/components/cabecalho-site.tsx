@@ -1,10 +1,11 @@
 import { useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { ArrowLeftIcon, ChevronDownIcon, CloudUploadIcon, EllipsisIcon, ExternalLinkIcon, FileArchiveIcon, FileCodeIcon, FolderIcon, LayoutDashboardIcon, PlayIcon, RocketIcon, ServerIcon, SquareIcon, Trash2Icon } from "lucide-react"
+import { ArrowLeftIcon, ChevronDownIcon, CloudUploadIcon, EllipsisIcon, ExternalLinkIcon, FileArchiveIcon, FileCodeIcon, FolderIcon, GlobeOffIcon, LayoutDashboardIcon, PlayIcon, RocketIcon, ServerIcon, SquareIcon, Trash2Icon } from "lucide-react"
 import { useNoAr } from "@/components/botao-no-ar"
 import { ApagarSite } from "@/components/apagar-site"
 import { GuardarGithub } from "@/components/guardar-github"
 import { GerarEstatico } from "@/components/gerar-estatico"
+import { FaixaGithub, TirarDoAr, useNoGithub } from "@/components/no-github"
 import { GerarZip } from "@/components/gerar-zip"
 import { InstalarVps } from "@/components/instalar-vps"
 import { PublicarHostinger } from "@/components/publicar-hostinger"
@@ -17,9 +18,10 @@ interface Props { slug: string; nome: string; url: string; noAr: boolean; local:
 
 /** Topo da página do site: abrir à esquerda da ação principal (Publicar); o que é raro fica nos três pontos. */
 export function CabecalhoSite({ slug, nome, url, noAr, local, dominio }: Props) {
-  const [janela, setJanela] = useState<"hostinger" | "zip" | "estatico" | "github" | "vps" | "apagar" | null>(null)
+  const [janela, setJanela] = useState<"hostinger" | "zip" | "estatico" | "github" | "tirar" | "vps" | "apagar" | null>(null)
   const { ocupado, alternar } = useNoAr(slug, noAr)
   const controle = (qual: NonNullable<typeof janela>) => ({ aberto: janela === qual, onAberto: (v: boolean) => setJanela(v ? qual : null) })
+  const pages = useNoGithub(slug)?.pages
   const base = url.replace(/\/$/, "")
 
   return (
@@ -56,7 +58,13 @@ export function CabecalhoSite({ slug, nome, url, noAr, local, dominio }: Props) 
             {/* Precisa do terminal do Linux: no app do Windows ainda não */}
             {!noApp && <DropdownMenuItem onClick={() => setJanela("vps")}><ServerIcon /> Instalar numa VPS</DropdownMenuItem>}
             <DropdownMenuItem onClick={() => setJanela("zip")}><FileArchiveIcon /> Gerar zip</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => setJanela("estatico")}><FileCodeIcon /> Gerar site estático</DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setJanela("estatico")}><FileCodeIcon /> Site estático (grátis)</DropdownMenuItem>
+            {pages && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onClick={() => setJanela("tirar")}><GlobeOffIcon /> Tirar do GitHub Pages</DropdownMenuItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
         <DropdownMenu>
@@ -82,10 +90,13 @@ export function CabecalhoSite({ slug, nome, url, noAr, local, dominio }: Props) 
         </DropdownMenu>
       </div>
 
+      <FaixaGithub slug={slug} onGuardar={() => setJanela("github")} onTirar={() => setJanela("tirar")} />
+
+      <TirarDoAr slug={slug} {...controle("tirar")} />
       <GuardarGithub slug={slug} {...controle("github")} />
       <PublicarHostinger slug={slug} nome={nome} dominioAtual={dominio} {...controle("hostinger")} />
       <GerarZip slug={slug} nome={nome} {...controle("zip")} />
-      <GerarEstatico slug={slug} {...controle("estatico")} />
+      <GerarEstatico slug={slug} {...controle("estatico")} onTirar={() => setJanela("tirar")} />
       <InstalarVps slug={slug} {...controle("vps")} />
       <ApagarSite slug={slug} temProducao={!!dominio} {...controle("apagar")} />
     </header>

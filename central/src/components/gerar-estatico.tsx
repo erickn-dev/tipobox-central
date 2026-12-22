@@ -1,11 +1,16 @@
 import { useState, type FormEvent } from "react"
+import { Link } from "@tanstack/react-router"
 import { useServerFn } from "@tanstack/react-start"
-import { ExternalLinkIcon, FolderIcon, TriangleAlertIcon } from "lucide-react"
+import { useQuery } from "@tanstack/react-query"
+import { ExternalLinkIcon, FileArchiveIcon, FolderIcon, GlobeIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "sonner"
-import { gerarSiteEstatico } from "@/lib/api"
+import { gerarSiteEstatico, publicarGithubPages, verContas } from "@/lib/api"
+import type { PagesEntregue } from "@/lib/pages.server"
+import { EsqueletoLinhas } from "@/components/esqueleto"
 import type { EstaticoEntregue } from "@/lib/sites.server"
 import { noApp } from "@/lib/app"
 import { Dado, Dados, Feito } from "@/components/entrega"
+import { useAtualizarNoGithub, useNoGithub } from "@/components/no-github"
 import { Progresso, useTarefa } from "@/components/progresso"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -14,8 +19,104 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 
 const HOSPEDAGENS = [["Netlify", "https://app.netlify.com/drop"], ["Cloudflare Pages", "https://dash.cloudflare.com/?to=/:account/pages/new/upload"]] as const
 
+const Avisos = ({ avisos }: { avisos: string[] }) => avisos.length > 0 && (
+  <ul className="space-y-2 text-sm">
+    {avisos.map((a) => <li key={a} className="flex gap-3"><TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" /><span className="min-w-0 break-words">{a}</span></li>)}
+  </ul>
+)
+
 /** Site só com HTML, para hospedagem grátis. O /tb-admin fica neste computador. */
-export function GerarEstatico({ slug, aberto, onAberto }: { slug: string; aberto: boolean; onAberto: (v: boolean) => void }) {
+export function GerarEstatico({ slug, aberto, onAberto, onTirar }: { slug: string; aberto: boolean; onAberto: (v: boolean) => void; onTirar: () => void }) {
+  const [destino, setDestino] = useState<"pages" | "zip">("pages")
+  const [ocupado, setOcupado] = useState(false)
+  return (
+    <Dialog open={aberto} onOpenChange={(v) => { if (!ocupado) onAberto(v) }}>
+      <DialogContent className="max-h-[92svh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Site estático</DialogTitle>
+          <DialogDescription>Só HTML, para hospedagem grátis sem PHP. O painel fica neste computador: mudou algo, publique de novo.</DialogDescription>
+        </DialogHeader>
+        <div role="group" aria-label="Onde publicar" className="grid grid-cols-2 gap-2">
+          <Button type="button" variant="outline" className="aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary" aria-pressed={destino === "pages"} disabled={ocupado} onClick={() => setDestino("pages")}><GlobeIcon /> GitHub Pages</Button>
+          <Button type="button" variant="outline" className="aria-pressed:border-primary aria-pressed:ring-1 aria-pressed:ring-primary" aria-pressed={destino === "zip"} disabled={ocupado} onClick={() => setDestino("zip")}><FileArchiveIcon /> Zip</Button>
+        </div>
+        {destino === "pages" ? <NoPages slug={slug} onOcupado={setOcupado} onTirar={onTirar} /> : <NoZip slug={slug} onOcupado={setOcupado} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function NoPages({ slug, onOcupado, onTirar }: { slug: string; onOcupado: (v: boolean) => void; onTirar: () => void }) {
+  const contas = useServerFn(verContas)
+  const publicar = useServerFn(publicarGithubPages)
+  const { andamento, rodar } = useTarefa("pages")
+  const { data } = useQuery({ queryKey: ["contas"], queryFn: () => contas(), staleTime: 60_000 })
+  const [repo, setRepo] = useState(() => localStorage.getItem("pages:" + slug) ?? slug)
+  const [pronto, setPronto] = useState<PagesEntregue | null>(null)
+  const login = data?.conta?.login
+  const noAr = useNoGithub(slug)?.pages
+  const atualizar = useAtualizarNoGithub()
+
+  async function enviar(e: FormEvent) {
+    e.preventDefault()
+    onOcupado(true)
+    try {
+      setPronto(await rodar((tarefa) => publicar({ data: { slug, repo, tarefa } })))
+      localStorage.setItem("pages:" + slug, repo)
+      void atualizar()
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Falhou.")
+    } finally {
+      onOcupado(false)
+    }
+  }
+
+  if (pronto) {
+    return (
+      <div className="min-w-0 space-y-5">
+        <Feito titulo={pronto.noAr ? "Site no ar" : "Site enviado"}><span className="break-all">{pronto.url.replace("https://", "")}</span></Feito>
+        {!pronto.noAr && <p className="text-sm text-muted-foreground">O GitHub ainda está publicando. Costuma levar mais alguns minutos.</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button nativeButton={false} render={<a href={pronto.url} target="_blank" rel="noopener" />}><ExternalLinkIcon /> Abrir o site</Button>
+          <Button variant="outline" nativeButton={false} render={<a href={"https://github.com/" + pronto.repo} target="_blank" rel="noopener" />}>Ver no GitHub</Button>
+        </div>
+        <Avisos avisos={pronto.avisos} />
+      </div>
+    )
+  }
+  if (andamento) return <Progresso tipo="pages" andamento={andamento} />
+  if (!data) return <EsqueletoLinhas linhas={2} className="h-12" />
+  if (!login) {
+    return (
+      <div className="space-y-4 text-sm">
+        <p>Conecte o GitHub para publicar direto daqui.</p>
+        <Button variant="outline" nativeButton={false} render={<Link to="/configuracoes" />}>Abrir Configurações</Button>
+      </div>
+    )
+  }
+  return (
+    <form onSubmit={enviar} className="min-w-0 space-y-4">
+      {noAr && (
+        <div className="flex items-center justify-between gap-3 rounded-lg border p-3">
+          <div className="min-w-0 text-sm">
+            <p className="font-medium">No ar</p>
+            <a href={noAr.url} target="_blank" rel="noopener" className="block truncate text-muted-foreground underline-offset-4 hover:underline">{noAr.url.replace("https://", "")}</a>
+          </div>
+          <Button type="button" variant="outline" size="sm" onClick={onTirar}>Tirar do ar</Button>
+        </div>
+      )}
+      <div className="space-y-2">
+        <Label htmlFor="pages-repo">Nome do repositório</Label>
+        <Input id="pages-repo" value={repo} onChange={(e) => setRepo(e.target.value)} pattern="[A-Za-z0-9_\-][A-Za-z0-9._\-]*" maxLength={100} spellCheck={false} autoComplete="off" required />
+        <p className="text-xs break-all text-muted-foreground">Endereço: {login.toLowerCase()}.github.io{repo.toLowerCase() === login.toLowerCase() + ".github.io" ? "" : "/" + repo}</p>
+      </div>
+      <p className="text-sm text-muted-foreground">O repositório é público: qualquer pessoa vê as páginas e as fotos. Senhas, contas e banco não vão.</p>
+      <DialogFooter><Button type="submit">{noAr?.repo === repo ? "Publicar de novo" : "Publicar no GitHub Pages"}</Button></DialogFooter>
+    </form>
+  )
+}
+
+function NoZip({ slug, onOcupado }: { slug: string; onOcupado: (v: boolean) => void }) {
   const gerar = useServerFn(gerarSiteEstatico)
   const { andamento, rodar } = useTarefa("estatico")
   const [dominio, setDominio] = useState(slug + ".netlify.app")
@@ -25,6 +126,7 @@ export function GerarEstatico({ slug, aberto, onAberto }: { slug: string; aberto
   async function enviar(e: FormEvent) {
     e.preventDefault()
     setEnviando(true)
+    onOcupado(true)
     try {
       const url = "https://" + dominio.trim().replace(/^https?:\/\//i, "").replace(/\/+$/, "")
       setPronto(await rodar((tarefa) => gerar({ data: { slug, url, tarefa } })))
@@ -32,16 +134,12 @@ export function GerarEstatico({ slug, aberto, onAberto }: { slug: string; aberto
       toast.error(err instanceof Error ? err.message : "Falhou.")
     } finally {
       setEnviando(false)
+      onOcupado(false)
     }
   }
 
   return (
-    <Dialog open={aberto} onOpenChange={(v) => { if (enviando) return; onAberto(v); if (!v) setPronto(null) }}>
-      <DialogContent className="max-h-[92svh] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Gerar site estático</DialogTitle>
-          <DialogDescription>{pronto ? "Agora é só arrastar o zip para a hospedagem." : "Só HTML, para hospedagem grátis sem PHP. O painel fica neste computador: mudou algo, gere e envie de novo."}</DialogDescription>
-        </DialogHeader>
+    <>
         {pronto ? (
           <div className="min-w-0 space-y-5">
             <Feito titulo="Site estático pronto">
@@ -53,11 +151,8 @@ export function GerarEstatico({ slug, aberto, onAberto }: { slug: string; aberto
                 <Button key={nome} variant="outline" nativeButton={false} render={<a href={url} target="_blank" rel="noopener" />}><ExternalLinkIcon /> {nome}</Button>
               ))}
             </div>
-            {pronto.avisos.length > 0 && (
-              <ul className="space-y-2 text-sm">
-                {pronto.avisos.map((a) => <li key={a} className="flex gap-3"><TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-amber-500" /><span className="min-w-0 break-words">{a}</span></li>)}
-              </ul>
-            )}
+            <p className="text-sm text-muted-foreground">Agora é só arrastar o zip para a hospedagem.</p>
+            <Avisos avisos={pronto.avisos} />
             {!noApp && <Dados titulo="Arquivo"><Dado rotulo="Onde está" valor={pronto.arquivo} /></Dados>}
           </div>
         ) : andamento ? <Progresso tipo="estatico" andamento={andamento} /> : (
@@ -69,10 +164,9 @@ export function GerarEstatico({ slug, aberto, onAberto }: { slug: string; aberto
         )}
         {!pronto && (
           <DialogFooter>
-            <Button type="submit" form="estatico" disabled={enviando}>{enviando ? "Gerando…" : "Gerar"}</Button>
+            <Button type="submit" form="estatico" disabled={enviando}>{enviando ? "Gerando…" : "Gerar zip"}</Button>
           </DialogFooter>
         )}
-      </DialogContent>
-    </Dialog>
+    </>
   )
 }

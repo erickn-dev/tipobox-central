@@ -554,10 +554,19 @@ switch ($cmd) {
         $dir = dirSite($slug);
         is_file($dir . '/config.php') || sair("Site não encontrado ou não instalado: {$slug}");
         $url = rtrim(is_string($o['url'] ?? null) ? $o['url'] : sair('Informe --url=https://endereco-do-site'), '/');
-        preg_match('#^https?://[a-z0-9.-]+(:\d+)?$#i', $url) || sair('O endereço precisa ser só o domínio, sem pasta. Ex.: https://meusite.netlify.app');
+        preg_match('#^https?://[a-z0-9.-]+(:\d+)?(/[a-z0-9._-]+)?$#i', $url) || sair('O endereço precisa ser só o domínio, ou o domínio e uma pasta. Ex.: https://meusite.netlify.app');
+        // Com pasta (GitHub Pages: conta.github.io/site), os caminhos que começam em "/" ganham a pasta na frente
+        $sub = (string) parse_url($url, PHP_URL_PATH);
+        $arquivosDoTema = fn (string $t) => $sub === '' ? $t : preg_replace('#(?<=["\'`(,\s=])(\\\\?/)(?=(tema|uploads)\\\\?/)#', $sub . '$1', $t);
+        // Em vez do zip, deixa os arquivos nesta pasta (publicação no GitHub Pages)
+        $pasta = is_string($o['pasta'] ?? null) ? rtrim($o['pasta'], '/\\') : null;
         $site = json_decode(file_get_contents($dir . '/tipobox.json'), true)['site'] ?? [];
         $local = rtrim((string) ($site['url'] ?? ''), '/');
-        $trocar = fn (string $t) => $local === '' ? $t : preg_replace('#' . preg_quote($local, '#') . '(?!\d)#', $url, $t);
+        $trocar = function (string $t) use ($local, $url, $sub, $arquivosDoTema): string {
+            $t = $local === '' ? $t : preg_replace('#' . preg_quote($local, '#') . '(?!\d)#', $url, $t);
+            $t = $sub === '' ? $t : preg_replace('#(\b(?:href|action)\s*=\s*["\'])/(?!/|(?:tema|uploads)/)#i', '${1}' . $sub . '/', $t);
+            return $arquivosDoTema($t);
+        };
         $avisos = [];
 
         etapa('paginas', 0);
@@ -628,7 +637,14 @@ switch ($cmd) {
         $arquivos['404.html'] ??= $trocar(desenhar($dir, '/pagina-que-nao-existe-404')['corpo']);
 
         etapa('compactar', 0);
-        $zipArq = pastaDosZips($DADOS, $slug, 'estatico') . "/{$slug}-estatico-" . date('Ymd-His') . '.zip';
+        // "/blog" com "/blog/texto" embaixo: o endereço vale com e sem a barra no fim
+        foreach (array_keys($arquivos) as $nome) {
+            $base = preg_replace('/\.html$/', '', (string) $nome);
+            if ($base !== $nome && preg_grep('#^' . preg_quote($base, '#') . '/#', array_map('strval', array_keys($arquivos)))) {
+                $arquivos[$base . '/index.html'] ??= $arquivos[$nome];
+            }
+        }
+        $zipArq = $pasta !== null ? $pasta . '.zip' : pastaDosZips($DADOS, $slug, 'estatico') . "/{$slug}-estatico-" . date('Ymd-His') . '.zip';
         $zip = new ZipArchive();
         $zip->open($zipArq, ZipArchive::CREATE) === true || sair('Não foi possível criar o zip.');
         foreach ($arquivos as $nome => $conteudo) {
@@ -642,7 +658,19 @@ switch ($cmd) {
             $zip->registerProgressCallback(0.02, fn (float $r) => etapa('compactar', (int) round($r * 100)));
         }
         $zip->close() || sair('Não consegui terminar o zip.');
-        echo "Site estático: {$zipArq}" . PHP_EOL . "Páginas: {$paginas}" . PHP_EOL;
+        if ($pasta !== null) {
+            $zip->open($zipArq) === true && $zip->extractTo($pasta) || sair('Não consegui abrir os arquivos gerados.');
+            $zip->close();
+            unlink($zipArq);
+            foreach ($sub === '' ? [] : new RecursiveIteratorIterator(new RecursiveDirectoryIterator($pasta . '/tema', FilesystemIterator::SKIP_DOTS)) as $arq) {
+                if (preg_match('/\.(css|m?js|json|webmanifest|svg)$/i', $arq->getFilename())) {
+                    $antes = file_get_contents($arq->getPathname());
+                    $depois = $arquivosDoTema($antes);
+                    $depois === $antes || file_put_contents($arq->getPathname(), $depois);
+                }
+            }
+        }
+        echo "Site estático: " . ($pasta ?? $zipArq) . PHP_EOL . "Páginas: {$paginas}" . PHP_EOL;
         foreach (array_unique($avisos) as $a) {
             echo "Aviso: {$a}" . PHP_EOL;
         }

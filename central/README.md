@@ -13,7 +13,9 @@ A publicação de versões do `/tb-admin` não fica aqui: é `bin/tipobox lancar
 
 ## Site estático
 
-"Gerar site estático" (`bin/tipobox estatico <slug> --url=https://...`) desenha cada página, segue os links e junta tudo num zip só com HTML, CSS, JS e fotos, para hospedagem sem PHP. O `/tb-admin` e formulários em PHP ficam de fora. O endereço precisa ser um domínio inteiro, sem subpasta.
+"Gerar site estático" (`bin/tipobox estatico <slug> --url=https://...`) desenha cada página, segue os links e junta tudo num zip só com HTML, CSS, JS e fotos, para hospedagem sem PHP. O `/tb-admin` e formulários em PHP ficam de fora. O endereço pode ser um domínio ou um domínio com uma pasta.
+
+Pela central dá para publicar direto no **GitHub Pages**: ela cria um repositório público só com o resultado (branch `main`), liga o Pages e espera o site entrar no ar. Repositório que já existe com outra coisa dentro é recusado. "Tirar do ar" desliga o Pages e deixa o repositório privado, sem apagar nada.
 
 ## Pastas no Windows
 

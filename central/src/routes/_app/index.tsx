@@ -15,6 +15,7 @@ import { Card, CardDescription, CardFooter, CardHeader, CardTitle } from "@/comp
 import { BotaoNoAr } from "@/components/botao-no-ar"
 import { TrazerGithub } from "@/components/trazer-github"
 import { ImportarSite } from "@/components/importar-site"
+import { SelosGithub } from "@/components/no-github"
 import { ApagarSite } from "@/components/apagar-site"
 import { useQuery } from "@tanstack/react-query"
 import { registrarSite, sitesDb } from "@/lib/sites-db"
@@ -59,11 +60,12 @@ function Sites() {
                 <CardDescription>{s.slug} · {s.tipos} tipos de conteúdo</CardDescription>
               </CardHeader>
               <CardFooter className="justify-between gap-2">
-                <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                  {s.url}
+                <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                  <span className="w-full truncate">{s.url}</span>
+                  <SelosGithub slug={s.slug} />
                   {dominio(s.slug) && <Badge variant="outline">em produção</Badge>}
                 </span>
-                <span className="flex items-center gap-1">
+                <span className="flex shrink-0 items-center gap-1">
                   {s.local && <BotaoNoAr slug={s.slug} noAr={s.noAr} />}
                   <ApagarSite slug={s.slug} temProducao={!!dominio(s.slug)} />
                 </span>

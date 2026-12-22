@@ -6,6 +6,7 @@ import { ExternalLinkIcon, LockIcon } from "lucide-react"
 import { toast } from "sonner"
 import { conferirGithub, guardarGithub } from "@/lib/api"
 import { EsqueletoLinhas } from "@/components/esqueleto"
+import { useAtualizarNoGithub } from "@/components/no-github"
 import { Feito } from "@/components/entrega"
 import { Progresso, useTarefa } from "@/components/progresso"
 import { Button } from "@/components/ui/button"
@@ -18,6 +19,7 @@ const COR = { novo: "text-emerald-500", mudou: "text-amber-500", saiu: "text-des
 /** Mostra o que vai, para onde e com qual mensagem. Só envia quando a pessoa confirma. */
 export function GuardarGithub({ slug, aberto, onAberto }: { slug: string; aberto: boolean; onAberto: (v: boolean) => void }) {
   const qc = useQueryClient()
+  const atualizar = useAtualizarNoGithub()
   const conferir = useServerFn(conferirGithub)
   const guardar = useServerFn(guardarGithub)
   const { andamento, rodar } = useTarefa("guardar")
@@ -37,6 +39,7 @@ export function GuardarGithub({ slug, aberto, onAberto }: { slug: string; aberto
     e.preventDefault()
     try {
       setPronto(await rodar((tarefa) => guardar({ data: { slug, tarefa, ...form } })))
+      void atualizar()
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Falhou.")
     }

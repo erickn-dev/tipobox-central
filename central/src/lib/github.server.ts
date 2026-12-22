@@ -16,7 +16,7 @@ const PREFIXO = "site-"
 const ASSUNTO = "tipobox-site"
 
 /** Com "medir", avisa quanto já foi enviado ou baixado nessa etapa (o git conta em --progress). */
-async function rodar(prog: string, args: string[], cwd?: string, medir?: string): Promise<string> {
+export async function rodar(prog: string, args: string[], cwd?: string, medir?: string): Promise<string> {
   try {
     const p = exec(prog, args, { cwd, timeout: medir ? 15 * 60_000 : 180_000, windowsHide: true, maxBuffer: 16 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" } })
     if (medir) {
@@ -39,12 +39,19 @@ export function gitComConta(): string[] {
   return ["-c", "credential.helper=", "-c", "credential.helper=!'" + GH.replaceAll("\\", "/") + "' auth git-credential"]
 }
 
-async function conta() {
+export async function conta() {
   etapa("conta")
   if (!GH) throw new Error("O GitHub não está conectado. Conecte em Configurações.")
   const [login, id] = (await rodar(GH, ["api", "user", "--jq", '.login + " " + (.id|tostring)']).catch(() => { throw new Error("O GitHub não está conectado. Conecte em Configurações.") })).split(" ")
   // Os envios usam o acesso guardado pelo gh e o e-mail "noreply" do GitHub
   return { login, git: [...gitComConta(), "-c", "core.autocrlf=false", "-c", "user.name=" + login, "-c", `user.email=${id}+${login}@users.noreply.github.com`] }
+}
+
+/** Nome do repositório onde o site é guardado: o escolhido pela pessoa ou o padrão. */
+export async function repoGuardado(slug: string): Promise<string> {
+  const git = path.join(dirSite(slug), ".git")
+  const escolhido = await fs.stat(git).then(() => rodar("git", ["config", "--file", path.join(git, "config"), "--get", "tipobox.repo"])).catch(() => "")
+  return escolhido || PREFIXO + slug
 }
 
 export interface Preparo {
@@ -56,11 +63,20 @@ export interface Preparo {
 
 /** Separa o que mudou e devolve para a pessoa conferir. Nada sai do computador aqui. */
 export async function prepararGithub(slug: string): Promise<Preparo> {
+  const novo = !(await fs.stat(path.join(dirSite(slug), ".git")).catch(() => null))
   const dir = dirSite(slug)
   const { login, git } = await conta()
   const g = (...a: string[]) => rodar("git", [...git, ...a], dir)
   await exec(PHP, [path.join(RAIZ, "nucleo/bin/exportar.php"), dir, path.join(dir, "conteudo.json")], { windowsHide: true, timeout: 60_000 })
   if (!(await fs.stat(path.join(dir, ".git")).catch(() => null))) await g("init", "-q", "-b", "main")
+  // Sem histórico aqui, mas já guardado lá: continua do que está lá. O commit novo vai por cima, sem apagar o histórico
+  if (novo) {
+    const remoto = `https://github.com/${login}/${PREFIXO}${slug}.git`
+    if (await g("ls-remote", "--heads", remoto, "main").catch(() => "")) {
+      await g("fetch", "-q", remoto, "main")
+      await g("reset", "-q", "--soft", "FETCH_HEAD")
+    }
+  }
   await fs.writeFile(path.join(dir, ".gitignore"), "# Só o que é do site. Banco, contas e config.php nunca\n/*\n!/tema/\n!/uploads/\n!/tipobox.json\n!/conteudo.json\n!/.gitignore\n!/README.md\n")
   await g("add", "-A")
   const primeira = await g("rev-parse", "-q", "--verify", "HEAD").then(() => false, () => true)
