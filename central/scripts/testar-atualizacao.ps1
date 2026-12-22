@@ -25,7 +25,7 @@ function Esperar($oque, $segundos, $teste) {
   Get-Process | Where-Object { $_.Name -match "TipoBox" } | Format-Table Name, Id, StartTime
   throw "$oque não aconteceu em $segundos s"
 }
-function Responde { try { (Invoke-WebRequest http://localhost:47333/ -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
+function Responde { try { (Invoke-WebRequest http://127.0.0.1:47333/ -UseBasicParsing -TimeoutSec 2).StatusCode -eq 200 } catch { $false } }
 function Versao { if (Test-Path "$programa\resources\app\package.json") { (Get-Content "$programa\resources\app\package.json" | ConvertFrom-Json).version } }
 
 $novo = (Get-Item app-dist\saida\Central-TipoBox-*.exe)[0].FullName

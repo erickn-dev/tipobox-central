@@ -23,7 +23,7 @@ Var pid
     ; O instalador começa com a pasta do programa aberta, e assim ela não muda de nome
     SetOutPath $PLUGINSDIR
     RMDir /r "$INSTDIR.antigo"
-    ; Enquanto o app fecha, o Windows não deixa: insiste por até 20 s
+    ; Enquanto o app fecha, o Windows não deixa: insiste, e com 5 s fecha ele à força
     ${do}
       ClearErrors
       Rename "$INSTDIR" "$INSTDIR.antigo"
@@ -32,8 +32,12 @@ Var pid
         ${exitDo}
       ${endIf}
       IntOp $tbVez $tbVez + 1
+      ${if} $tbVez == 10
+        nsExec::Exec `"$CmdPath" /C taskkill /F /IM "${APP_EXECUTABLE_FILENAME}" /FI "USERNAME eq %USERNAME%"`
+        Pop $0
+      ${endIf}
       Sleep 500
-    ${loopUntil} $tbVez > 40
+    ${loopUntil} $tbVez > 30
     ClearErrors
   ${endIf}
 
