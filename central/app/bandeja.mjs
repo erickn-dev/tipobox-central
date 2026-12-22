@@ -44,12 +44,17 @@ async function sitesLigados(pasta) {
 export function vigiarSites({ pasta, janela, abrir, desligar }) {
   let bandeja = null
   let antes = ""
+  let seloAntes = ""
 
   function mostrar(sites) {
     const n = sites.length
     const texto = n === 1 ? "1 site ligado" : n + " sites ligados"
-    // Windows: selo no ícone da barra de tarefas. Vai sempre, porque a janela pode ter sido trocada
-    if (process.platform === "win32") janela()?.setOverlayIcon(n ? imagem("selo-" + Math.min(n, 10)) : null, n ? texto : "")
+    // Windows: selo no ícone da barra de tarefas. Só quando o número ou a janela muda: repetir faz o selo piscar
+    const j = janela()
+    if (process.platform === "win32" && j && !j.isDestroyed() && j.isVisible()) {
+      const selo = j.id + ":" + n
+      if (selo !== seloAntes) { j.setOverlayIcon(n ? imagem("selo-" + Math.min(n, 10)) : null, n ? texto : ""); seloAntes = selo }
+    }
     const podeDesligar = desligar() !== null
     const agora = JSON.stringify([sites, podeDesligar])
     if (agora === antes) return
@@ -73,8 +78,17 @@ export function vigiarSites({ pasta, janela, abrir, desligar }) {
     ]))
   }
 
+  // Um site ocupado pode não responder a tempo: só sai da lista na segunda falha seguida
+  let vistos = new Map()
+  const firmes = (sites) => {
+    const agora = new Map(sites.map((s) => [s.slug, { site: s, falhas: 0 }]))
+    for (const [slug, v] of vistos) if (!agora.has(slug) && v.falhas < 1) agora.set(slug, { site: v.site, falhas: v.falhas + 1 })
+    vistos = agora
+    return [...agora.values()].map((v) => v.site).sort((a, b) => a.slug.localeCompare(b.slug))
+  }
+
   const conferir = async () => {
-    try { mostrar(await sitesLigados(pasta)) } catch (e) { console.error(e) }
+    try { mostrar(firmes(await sitesLigados(pasta))) } catch (e) { console.error(e) }
     setTimeout(conferir, 3000)
   }
   void conferir()
