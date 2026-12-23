@@ -1,4 +1,5 @@
 // Central TipoBox (Windows e Linux): janela, dependências e o servidor interno.
+import "./saida.mjs"
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, Notification, shell, utilityProcess } from "electron"
 import fs from "node:fs/promises"
 import { existsSync, mkdirSync, watch } from "node:fs"

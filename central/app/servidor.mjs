@@ -1,4 +1,5 @@
 // Servidor da central dentro do app (processo à parte). Só atende este computador.
+import "./saida.mjs"
 import http from "node:http"
 import fs from "node:fs/promises"
 import path from "node:path"

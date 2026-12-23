@@ -3,6 +3,17 @@
 Leia antes de criar ou mudar um tema (`modelos/*/tema`, `central/clientes/*/tema`) ou um `tipobox.json`.
 A organização dos arquivos está em `_base/README.md`.
 
+## O que não se mexe num site: `tb-admin/` e `tipobox/`
+
+Essas duas pastas são o sistema. Só mudam por **atualização oficial** (`erickn-dev/tipobox`), que troca as duas inteiras: qualquer ajuste feito ali some ou quebra o painel. Neste computador elas ainda são compartilhadas por todos os sites.
+
+- Nunca edite, crie, apague ou recompile nada dentro delas, nem para corrigir um erro.
+- Não contorne: nada de script, CSS ou cópia modificada do painel dentro do `tema/`, nem gravar direto no banco.
+- O que muda o painel de um site é o `tipobox.json` (tipos e campos) e o `tema/blocos.php` (seções). Se por aí não der, falta um recurso no sistema: diga à pessoa o que falta e pare. Isso se resolve no repositório oficial e chega pela atualização.
+- Achou um erro no painel ou no núcleo? Descreva para a pessoa (tela, passos, mensagem). Não remende no site.
+
+Num site, o que é seu: `tema/`, `tipobox.json` e o conteúdo (pelo MCP ou pelo painel).
+
 ## Regra das listas
 
 **Tudo o que se repete no site precisa poder ser adicionado, apagado, ocultado e reordenado no `/tb-admin`.**
@@ -69,7 +80,7 @@ As tags já saem prontas de `tb_seo()`. O cliente edita em um lugar só para cad
 | Página fixa do tema (`/blog`, `/contato`) | título e descrição que o tema passa para `tb_seo([...])` | arquivo do tema |
 
 - **Não crie um tipo de conteúdo para o SEO da página inicial.** O cliente procura em Configurações e não acha.
-- **Site em dois idiomas:** Configurações vale para o `/`. Só o outro idioma ganha um tipo `unico`, com o idioma no nome (ex.: `"nome": "Google em português"`), e o tema passa os campos dele para `tb_seo()` apenas naquela página. Não repita ali os campos do idioma principal.
+- **Site em dois idiomas:** Configurações vale para o `/`. Os textos do outro idioma ficam no tema, que passa `titulo`, `descricao` e `imagem` para `tb_seo()` só naquela página. Não crie uma aba no painel para eles.
 - **Imagem:** só passe `imagem` para `tb_seo()` se a página tiver uma própria. Sem ela, vale a de Configurações.
 - Em `<head>` do tema, não repita `<title>`, `description`, `canonical` nem `og:`: o `$seo` já traz.
 

@@ -157,7 +157,7 @@ Como trabalhar:
 2. Site novo: listar_modelos, criar_site e depois trocar todo o conteúdo de exemplo. Site que existe: ver_site.
 3. Textos, itens, ordem e fotos: use as ferramentas daqui (salvar_item, salvar_pagina, enviar_imagem). Ficam no banco, não nos arquivos.
 4. SEO (Google, WhatsApp, redes): comece por ver_seo, que diz onde fica cada coisa. Página inicial é em salvar_configuracoes; página de item é no campo seo de salvar_item. Não crie um tipo nem escreva meta tags no tema para o que já tem lugar.
-5. Visual e estrutura: edite os arquivos em tema/ e o tipobox.json, dentro da "pasta" de ver_site, com as suas ferramentas de arquivo. As pastas tipobox/ e tb-admin/ do site são o sistema, compartilhado por todos os sites: nunca edite.
+5. Visual e estrutura: edite os arquivos em tema/ e o tipobox.json, dentro da "pasta" de ver_site, com as suas ferramentas de arquivo. As pastas tipobox/ e tb-admin/ do site são o sistema e só mudam por atualização oficial, que troca tudo e apaga ajustes locais: nunca edite, nem para corrigir um erro. Se faltar um recurso ou houver erro no painel, explique à pessoa e pare, sem contornar.
 6. Confira o resultado abrindo o endereço do site (ligar_site). Mudança em tema/ aparece ao recarregar.
 
 Não invente dados do cliente (telefone, preço, depoimento, números): pergunte ou avise o que falta.

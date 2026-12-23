@@ -341,7 +341,7 @@ switch ($cmd) {
 
         // 3. README e git próprio do site (só tema e tipos são versionados)
         file_put_contents($dir . '/.gitignore', "# Só o tema e os tipos são deste repositório\n/*\n!/tema/\n!/tipobox.json\n!/.gitignore\n!/README.md\n");
-        file_put_contents($dir . '/README.md', "# {$nome}\n\nSite TipoBox. Edite o visual em `tema/` e as partes editáveis em `tipobox.json`.\n\nRodar local: `bin/tipobox servir {$slug}` (na pasta do TipoBox) e abrir http://localhost:{$porta}\n");
+        file_put_contents($dir . '/README.md', "# {$nome}\n\nSite TipoBox. Edite o visual em `tema/` e as partes editáveis em `tipobox.json`.\n\nNão mexa em `tb-admin/` nem em `tipobox/`: são o sistema, e a atualização oficial troca as duas inteiras.\n\nRodar local: `bin/tipobox servir {$slug}` (na pasta do TipoBox) e abrir http://localhost:{$porta}\n");
         if (trim((string) @shell_exec('git --version 2>' . (WINDOWS ? 'NUL' : '/dev/null'))) !== '') {
             rodar(['git', 'init', '-q', '-b', 'main'], $dir);
             info('git iniciado (só tema/ e tipobox.json entram no repositório)');
